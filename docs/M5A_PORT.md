@@ -1,0 +1,31 @@
+# FreeYond M5A on 5.15 (UMS9230, Android 13 stock vendor)
+
+Base: Seuj09/android_kernel_ums9230_5.15, branch x6525-5.15 at db6708f (last commit before the PulseCore
+tweaks) + abf8cd1's fuel-gauge fallback. Same approach as the X6525 port: Realme 5.15.178 GKI + patches that
+let a stock 5.4-era vendor run on 5.15 (ION -> dma_heap bridge, GSP DRM ioctl ABI, Wi-Fi INI fallback,
+camera ABI, VPU cache sync).
+
+## What is M5A-specific
+- `arch/arm64/boot/dts/sprd/ums9230-m5a-overlay.dts`: board data converted from the stock 5.4 dtbo entry 1
+  of the M5A firmware (panels incl. icnl9916 huayin_new/hlt/lide, chipone_tddi + focaltech touch,
+  chipone fingerprint, bq2560x + eta6937 chargers, flash, 5 camera sensor nodes, thermal, audio PA, keys,
+  pin muxes, reserved-memory incl. widevine@df400000). SoC-generic 5.15 parts (WCN, dmabuf heaps, agdsp,
+  type-C, audiodsp-mem 0x89000000) follow the X6525 overlay. Board id 0x1100, hardware ums9230_1h10.
+- `arch/arm64/configs/sprd_gki_m5a.fragment`: X6525 fragment with BQ2560X + ETA6937 instead of AW32257.
+- `scripts/build_m5a_515.sh`: X6525 build script without the omnivision/silead/goodix modules; camera
+  sources come from Kyros70/android_kernel_ums9230 (identical to the X6525 ones); DTBO table uses the
+  stock M5A ids (0x1900,0x1100,0x4900,0x4100,0x6100,0x1100; lk boots index 1).
+- `prebuilt/a35-5.15/`: icnl9916-tddi.ko (touch) and chipone_fp.ko (fingerprint) from INOI A35's 5.15
+  vendor_dlkm. No 5.15 source exists. The build rewrites their vermagic and logs CRC mismatches to
+  `dist/logs/prebuilt_modules_check.txt`.
+
+## Verified offline
+- Overlay compiles and merges (fdtoverlay) onto this tree's base DTB and onto INOI A35's own base DTB.
+- Memory map matches the stock 5.4 DT except audiodsp-mem (overridden) and cma_share (not in 5.15).
+- No node that is enabled on stock is disabled in the merge (battery / charger-manager fixed).
+- DTBO table and the changed CI gate checks pass against a locally built table.
+
+## Not verified (needs CI and a device)
+- The kernel + module build itself.
+- Prebuilt touch/fingerprint module CRCs against the new kernel (see the CRC log).
+- Camera sensor nodes, charger and flash behaviour; first boot.
