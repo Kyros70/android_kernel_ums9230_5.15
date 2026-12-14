@@ -112,6 +112,23 @@ jobs:
           chmod +x common/scripts/build_m5a_515.sh
           common/scripts/build_m5a_515.sh
 
+      - name: Pack flashable images (boot / vendor_boot / dtbo / vendor_dlkm)
+        if: inputs.dtbo_only != true
+        run: |
+          mkdir -p stock images
+          curl -fSL --retry 5 -o stock/boot.img "https://raw.githubusercontent.com/Kyros70/temp/m5a/dump/boot.img"
+          curl -fSL --retry 5 -o stock/vendor_boot.img "https://github.com/Kyros70/temp/releases/download/m5a-dump-1/vendor_boot.img"
+          python3 common/scripts/pack_m5a_images.py --stock-boot stock/boot.img --stock-vendor-boot stock/vendor_boot.img --dist dist --out images
+          ls -l images; cat images/SHA256SUMS.txt
+
+      - name: Upload flashable images
+        if: inputs.dtbo_only != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: m5a-515-images-${{ github.run_number }}
+          path: images/
+          retention-days: 14
+
       - name: Publish build summary
         if: always()
         run: |
@@ -133,6 +150,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar --zstd -cf m5a-515-dist.tar.zst -C dist .
-          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst dist/boot/Image dist/dtbo/*.img dist/dtb/*.img \
+          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst images/*.img \
             --repo "$GITHUB_REPOSITORY" --title "M5A 5.15 run ${{ github.run_number }}" \
             --notes "FreeYond M5A 5.15.178 GKI build. See SHA256SUMS / build-summary in the artifact."

@@ -29,3 +29,8 @@ camera ABI, VPU cache sync).
 - The kernel + module build itself.
 - Prebuilt touch/fingerprint module CRCs against the new kernel (see the CRC log).
 - Camera sensor nodes, charger and flash behaviour; first boot.
+
+## Images
+`scripts/pack_m5a_images.py` (run by the workflow) builds `images/`: boot_a.img (stock M5A boot.img, kernel replaced),
+vendor_boot_a.img (stock vendor_boot, /lib/modules and the DTB replaced), dtbo_a.img, vendor_dlkm_a.img, plus
+FLASH.txt and SHA256SUMS.txt. Stock inputs come from Kyros70/temp (branch m5a dump/boot.img, release m5a-dump-1).
