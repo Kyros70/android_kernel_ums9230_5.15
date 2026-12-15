@@ -39,7 +39,8 @@ CONFIG_DVFS_APSYS_SPRD=m
 # CONFIG_DVFS_APSYS_VDSP is not set
 CONFIG_DYNAMIC_DEBUG=y
 CONFIG_EXTCON_USB_GPIO=m
-# CONFIG_FAST_CHARGER_SC27XX is not set
+# M5A: stock charger-manager sets sprd,support-fchg and pmic_fchg is enabled (stock loads sc27xx_fast_charger)
+CONFIG_FAST_CHARGER_SC27XX=m
 CONFIG_FUEL_GAUGE_SC27XX=m
 # CONFIG_FUEL_GAUGE_UMP96XX is not set
 CONFIG_GENERIC_ADC_THERMAL=m
