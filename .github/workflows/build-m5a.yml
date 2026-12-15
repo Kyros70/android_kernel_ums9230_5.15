@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       lto:
-        description: "Clang LTO mode (none = fast bring-up, thin = release)"
+        description: "Clang LTO mode. Keep thin while the prebuilt A35 touch/fingerprint modules are used (none turns CFI off and changes struct module vs A35)"
         required: false
         default: "thin"
         type: choice
@@ -13,6 +13,16 @@ on:
         description: "Fast build of DTB + DTBO only (checks the M5A overlay)"
         required: false
         default: false
+        type: boolean
+      permissive:
+        description: "Force SELinux permissive in the kernel (enforcing_set patched)"
+        required: false
+        default: true
+        type: boolean
+      ignore_vermagic:
+        description: "Module loader ignores vermagic and symbol CRCs (needed for the prebuilt A35 modules)"
+        required: false
+        default: true
         type: boolean
       release:
         description: "Also publish dist/ as a GitHub release (best effort)"
@@ -108,6 +118,8 @@ jobs:
           LTO_MODE: ${{ inputs.lto || 'thin' }}
           DTBO_ONLY: ${{ inputs.dtbo_only == true && '1' || '0' }}
           USE_CCACHE: "0"
+          M5A_PERMISSIVE: ${{ inputs.permissive == false && '0' || '1' }}
+          M5A_IGNORE_VERMAGIC: ${{ inputs.ignore_vermagic == false && '0' || '1' }}
         run: |
           chmod +x common/scripts/build_m5a_515.sh
           common/scripts/build_m5a_515.sh

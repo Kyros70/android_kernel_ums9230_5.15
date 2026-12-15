@@ -163,6 +163,74 @@ make "${MAKE_FLAGS[@]}" INSTALL_MOD_PATH="$STAGING_DIR" INSTALL_MOD_STRIP=1 modu
 
 echo "=== [4/6] Patching & building external Unisoc 5.15 modules for M5A ==="
 
+# 4a-0) [M5A] bring-up kernel patches (both default ON; disable with M5A_PERMISSIVE=0 / M5A_IGNORE_VERMAGIC=0)
+#   M5A_PERMISSIVE=1       SELinux stays permissive whatever init requests (enforcing_set() forced to false)
+#   M5A_IGNORE_VERMAGIC=1  module loader ignores vermagic and symbol CRCs (needed for the prebuilt A35 modules)
+# NOTE: skipping the CRC check removes the safety net. The prebuilt modules were built for A35's near-pure-GKI
+# config; use LTO_MODE=thin (CFI on, same struct module layout as A35) when they are in use.
+M5A_PERMISSIVE="${M5A_PERMISSIVE:-1}"
+M5A_IGNORE_VERMAGIC="${M5A_IGNORE_VERMAGIC:-1}"
+echo "--- [4a-0] bring-up patches: permissive=$M5A_PERMISSIVE ignore_vermagic=$M5A_IGNORE_VERMAGIC ---"
+M5A_PERMISSIVE="$M5A_PERMISSIVE" M5A_IGNORE_VERMAGIC="$M5A_IGNORE_VERMAGIC" python3 - "$KERNEL_DIR" <<'PYEOF'
+import os,sys
+root=sys.argv[1]
+def patch(path,old,new,tag):
+    p=os.path.join(root,path); s=open(p).read()
+    if "M5A bring-up" in s and tag in s: print("  already patched:",path,tag); return
+    assert s.count(old)==1,(path,tag,s.count(old))
+    open(p,"w").write(s.replace(old,new)); print("  patched:",path,tag)
+if os.environ.get("M5A_PERMISSIVE")=="1":
+    patch("security/selinux/include/security.h",
+"""static inline void enforcing_set(struct selinux_state *state, bool value)
+{
+	WRITE_ONCE(state->enforcing, value);
+}""",
+"""static inline void enforcing_set(struct selinux_state *state, bool value)
+{
+	/* M5A bring-up: SELinux stays permissive no matter what init/userspace requests (permissive-forced) */
+	WRITE_ONCE(state->enforcing, false);
+}""","permissive-forced")
+if os.environ.get("M5A_IGNORE_VERMAGIC")=="1":
+    patch("kernel/module.c",
+"""static inline int same_magic(const char *amagic, const char *bmagic,
+			     bool has_crcs)
+{
+	if (has_crcs) {
+		amagic += strcspn(amagic, " ");
+		bmagic += strcspn(bmagic, " ");
+	}
+	return strcmp(amagic, bmagic) == 0;
+}""",
+"""static inline int same_magic(const char *amagic, const char *bmagic,
+			     bool has_crcs)
+{
+	/* M5A bring-up: vermagic-ignored (vermagic is not enforced) */
+	return 1;
+}""","vermagic-ignored")
+    patch("kernel/module.c",
+"""static int check_version(const struct load_info *info,
+			 const char *symname,
+			 struct module *mod,
+			 const s32 *crc)
+{
+	Elf_Shdr *sechdrs = info->sechdrs;""",
+"""static int check_version(const struct load_info *info,
+			 const char *symname,
+			 struct module *mod,
+			 const s32 *crc)
+{
+	/* M5A bring-up: symbol CRCs are not enforced (crc-ignored) */
+	return 1;
+}
+
+static int __maybe_unused check_version_real(const struct load_info *info,
+			 const char *symname,
+			 struct module *mod,
+			 const s32 *crc)
+{
+	Elf_Shdr *sechdrs = info->sechdrs;""","crc-ignored")
+PYEOF
+
 # 4a) Stub Realme-only Himax/OCP2131 ODM hooks in dispc so sprd-drm.ko is standalone on M5A
 DISPC_DIR="$MODULES_DIR/kernel5.15/display/dispc"
 if [ -d "$DISPC_DIR" ] && [ ! -f "$DISPC_DIR/m5a_odm_stubs.c" ]; then
