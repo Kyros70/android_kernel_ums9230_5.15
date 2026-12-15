@@ -34,3 +34,10 @@ camera ABI, VPU cache sync).
 `scripts/pack_m5a_images.py` (run by the workflow) builds `images/`: boot_a.img (stock M5A boot.img, kernel replaced),
 vendor_boot_a.img (stock vendor_boot, /lib/modules and the DTB replaced), dtbo_a.img, vendor_dlkm_a.img, plus
 FLASH.txt and SHA256SUMS.txt. Stock inputs come from Kyros70/temp (branch m5a dump/boot.img, release m5a-dump-1).
+
+## AnyKernel3 zip (TWRP)
+`scripts/pack_m5a_anykernel3.py` builds `M5A-5.15.178-AK3-runN.zip` from dist/ and osm0sis/AnyKernel3. On the device, for the
+ACTIVE slot only: boot (only the kernel is swapped, the ROM ramdisk stays), vendor_boot (new DTB + lib/modules, avb stripped
+from fstabs, panic=5), dtbo, and vendor_dlkm (lptools preflight/resize/replace from Seuj's flow). vbmeta is never touched, so
+verification must already be disabled. The patch functions (`scripts/ak3/m5a-lib.sh`) were tested with magiskboot against the
+stock M5A boot/vendor_boot: kernel swapped, ramdisk identical, 148 modules injected, fstab avb removed.

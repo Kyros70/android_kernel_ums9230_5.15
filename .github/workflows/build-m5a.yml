@@ -141,6 +141,23 @@ jobs:
           path: images/
           retention-days: 14
 
+      - name: Pack AnyKernel3 zip (TWRP)
+        if: inputs.dtbo_only != true
+        run: |
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3 ak3base
+          mkdir -p ak3out
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base \
+            --out "ak3out/M5A-5.15.178-AK3-run${{ github.run_number }}.zip"
+          ls -l ak3out; (cd ak3out && sha256sum *.zip | tee SHA256SUMS.txt)
+
+      - name: Upload AnyKernel3 zip
+        if: inputs.dtbo_only != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: m5a-515-AK3-${{ github.run_number }}
+          path: ak3out/
+          retention-days: 14
+
       - name: Publish build summary
         if: always()
         run: |
@@ -162,6 +179,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar --zstd -cf m5a-515-dist.tar.zst -C dist .
-          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst images/*.img \
+          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst images/*.img ak3out/*.zip \
             --repo "$GITHUB_REPOSITORY" --title "M5A 5.15 run ${{ github.run_number }}" \
             --notes "FreeYond M5A 5.15.178 GKI build. See SHA256SUMS / build-summary in the artifact."
