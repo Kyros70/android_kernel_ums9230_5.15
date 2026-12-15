@@ -1086,33 +1086,39 @@ fi
 rm -f "$DIST_DIR/modules/all"/*.ko "$DIST_DIR/modules/vendor_boot"/* "$DIST_DIR/modules/vendor_dlkm"/*
 find "$STAGING_DIR/lib/modules/$KREL" -name '*.ko' -exec cp -f {} "$DIST_DIR/modules/all/" \;
 find "$MODULES_DIR" -name '*.ko' -exec cp -f {} "$DIST_DIR/modules/all/" \;
-# [M5A] prebuilt 5.15 GKI vendor modules (touch icnl9916-tddi + fingerprint chipone_fp): no source exists,
-# so rewrite their vermagic to this kernel and report any symbol CRC mismatch against Module.symvers.
+# [M5A] prebuilt 5.15 GKI vendor modules (touch icnl9916-tddi + fingerprint chipone_fp): no source exists.
+# They were built against INOI A35's almost-pure-GKI config, so their symbol CRCs cannot match this kernel
+# (Unisoc built in, USER_NS, DYNAMIC_DEBUG... change core struct layouts). Bring-up approach: rewrite vermagic to
+# exactly match this kernel, strip __versions (like modprobe --force-modversion) and rely on
+# CONFIG_MODULE_FORCE_LOAD=y. CRC mismatches are logged; a crash in these modules is possible.
 PREBUILT_SRC="${PREBUILT_MODULES_DIR:-$KERNEL_DIR/prebuilt/a35-5.15}"
 if compgen -G "$PREBUILT_SRC/*.ko" >/dev/null; then
   echo "=== [5a] Importing prebuilt vendor modules from $PREBUILT_SRC ==="
-  python3 - "$PREBUILT_SRC" "$DIST_DIR/modules/all" "$OUT_DIR/Module.symvers" "$STAGING_DIR/lib/modules/$KREL" "$DIST_DIR/logs/prebuilt_modules_check.txt" <<'PYEOF'
-import sys,os,re,glob,subprocess,struct,shutil,tempfile
-src,dst,symvers,staging,logp=sys.argv[1:6]
-def modinfo_blob(ko):
-    d=tempfile.mktemp(); subprocess.run(["llvm-objcopy","--dump-section",".modinfo="+d,ko,"/dev/null"],check=True); b=open(d,"rb").read(); os.unlink(d); return b
-ref=None
-for k in glob.glob(staging+"/**/*.ko",recursive=True):
-    m=re.search(rb"vermagic=([^\0]+)\0",modinfo_blob(k))
-    if m: ref=m.group(1); break
-assert ref, "no in-tree module to take vermagic from"
+  mkdir -p "$DIST_DIR/logs"
+  python3 - "$PREBUILT_SRC" "$DIST_DIR/modules/all" "$OUT_DIR/Module.symvers" "$DIST_DIR/logs/prebuilt_modules_check.txt" <<'PYEOF'
+import sys,os,re,glob,subprocess,struct,shutil,tempfile,collections
+src,dst,symvers,logp=sys.argv[1:5]
+pre={os.path.basename(k) for k in glob.glob(src+"/*.ko")}
+def blob(ko):
+    d=tempfile.mktemp(); subprocess.run(["llvm-objcopy","--dump-section",".modinfo="+d,ko,"/dev/null"],check=True)
+    b=open(d,"rb").read(); os.unlink(d); return b
+cnt=collections.Counter()
+for k in glob.glob(dst+"/*.ko"):
+    if os.path.basename(k) in pre: continue
+    m=re.search(rb"vermagic=([^\0]+)\0",blob(k))
+    if m: cnt[m.group(1)]+=1
+assert cnt, "no in-tree module found to take vermagic from"
+ref=cnt.most_common(1)[0][0]
 crcs={}
 for l in open(symvers):
     p=l.split()
     if len(p)>=2: crcs[p[1]]=int(p[0],16)
-out=["target vermagic: "+ref.decode()]
+out=["target vermagic (from %d in-tree modules): %s"%(cnt[ref],ref.decode())]
 for ko in sorted(glob.glob(src+"/*.ko")):
     name=os.path.basename(ko); tmp=tempfile.mktemp(suffix=".ko"); shutil.copy(ko,tmp)
-    blob=modinfo_blob(tmp); m=re.search(rb"vermagic=([^\0]+)\0",blob)
-    old=m.group(1)
-    new=blob.replace(b"vermagic="+old+b"\0",b"vermagic="+ref+b"\0")
-    nf=tempfile.mktemp(); open(nf,"wb").write(new)
-    subprocess.run(["llvm-objcopy","--update-section",".modinfo="+nf,tmp],check=True)
+    b=blob(tmp); m=re.search(rb"vermagic=([^\0]+)\0",b); old=m.group(1)
+    new=b.replace(b"vermagic="+old+b"\0",b"vermagic="+ref+b"\0")
+    # CRC report before stripping
     vf=tempfile.mktemp(); r=subprocess.run(["llvm-objcopy","--dump-section","__versions="+vf,tmp,"/dev/null"],capture_output=True)
     bad=[];tot=0
     if r.returncode==0:
@@ -1121,10 +1127,12 @@ for ko in sorted(glob.glob(src+"/*.ko")):
             crc,=struct.unpack("<Q",v[i:i+8]); sym=v[i+8:i+64].split(b"\0")[0].decode()
             if sym=="module_layout": continue
             tot+=1
-            if sym in crcs and (crcs[sym]&0xffffffff)!=(crc&0xffffffff): bad.append(sym)
-            elif sym not in crcs: bad.append(sym+"(missing)")
+            if sym not in crcs: bad.append(sym+"(missing)")
+            elif (crcs[sym]&0xffffffff)!=(crc&0xffffffff): bad.append(sym)
+    nf=tempfile.mktemp(); open(nf,"wb").write(new)
+    subprocess.run(["llvm-objcopy","--update-section",".modinfo="+nf,"--remove-section","__versions",tmp],check=True)
     shutil.move(tmp,os.path.join(dst,name))
-    out.append("%s: vermagic %s -> rewritten; %d versioned symbols, %d CRC mismatches/missing: %s"%(name,old.decode(),tot,len(bad),bad[:12]))
+    out.append("%s: vermagic rewritten, __versions stripped (CRC check bypassed); %d versioned symbols, %d would mismatch: %s"%(name,tot,len(bad),bad[:10]))
 open(logp,"w").write("\n".join(out)+"\n"); print("\n".join(out))
 PYEOF
 else
@@ -1184,6 +1192,8 @@ for f in all_mods:
     mod_deps[f] = deps
     vermagics.add(vm)
 
+# With CONFIG_MODVERSIONS the kernel ignores the release string and compares only the flags after it; modules
+# without __versions (the prebuilt touch/fingerprint ones) are rewritten to the exact string, so this must be 1.
 assert len(vermagics) == 1, f"Multiple vermagics found: {vermagics}"
 
 # First-stage + recovery seed patterns (exact M5A stock + 5.15 renamed equivalents)
