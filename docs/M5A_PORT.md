@@ -41,3 +41,11 @@ ACTIVE slot only: boot (only the kernel is swapped, the ROM ramdisk stays), vend
 from fstabs, panic=5), dtbo, and vendor_dlkm (lptools preflight/resize/replace from Seuj's flow). vbmeta is never touched, so
 verification must already be disabled. The patch functions (`scripts/ak3/m5a-lib.sh`) were tested with magiskboot against the
 stock M5A boot/vendor_boot: kernel swapped, ramdisk identical, 148 modules injected, fstab avb removed.
+
+## Image sizes and AVB footers (important)
+The Unisoc bootloader sizes boot / vendor_boot / dtbo from the AVB footer at the END of the partition, even with vbmeta
+verification disabled. Stock M5A boot has original_image_size=39723008; writing a bigger kernel over it without a fresh footer
+makes the bootloader load a truncated kernel -> instant bootloop with no pstore entry. Every boot/vendor_boot/dtbo we produce is
+therefore padded to the exact partition size (64 MiB / 100 MiB / 8 MiB) and stamped with `scripts/ak3/ak3_avbfooter`
+(Seuj09's POSIX stamper: unsigned SHA-256 hash descriptor + AVBf footer). vendor_boot cmdline gets `panic=5 ignore_loglevel`
+so console-ramoops records the whole boot log.

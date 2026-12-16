@@ -62,7 +62,8 @@ m5a_patch_cpio_file() {
   return 0
 }
 
-# m5a_patch_vendor_boot <in> <out> : new DTB, new /lib/modules, fstab avb stripped, panic=5 on the cmdline.
+# m5a_patch_vendor_boot <in> <out> : new DTB, new /lib/modules, fstab avb stripped, panic=5 ignore_loglevel on the cmdline
+# (ignore_loglevel makes console-ramoops record the whole boot log, not just emergencies).
 m5a_patch_vendor_boot() {
   local in="$1" out="$2" w rc c
   w="$(mktemp -d 2>/dev/null)" || { w="${TMPDIR:-/tmp}/m5a_vb.$$"; mkdir -p "$w"; }
@@ -72,7 +73,10 @@ m5a_patch_vendor_boot() {
   magiskboot unpack -n -h vendor_boot.img; rc=$?
   case $rc in 0|3) ;; *) cd - >/dev/null; rm -rf "$w"; return 31;; esac
   cp -f "$M5A_DTB" dtb || { cd - >/dev/null; rm -rf "$w"; return 32; }
-  if [ -f header ] && ! grep -q 'cmdline=.*panic=' header; then sed -i 's|^cmdline=\(.*\)|cmdline=\1 panic=5|' header; fi
+  if [ -f header ]; then
+    grep -q 'cmdline=.*panic=' header || sed -i 's|^cmdline=\(.*\)|cmdline=\1 panic=5|' header
+    grep -q 'cmdline=.*ignore_loglevel' header || sed -i 's|^cmdline=\(.*\)|cmdline=\1 ignore_loglevel|' header
+  fi
   if [ -d vendor_ramdisk ]; then
     for c in vendor_ramdisk/*; do [ -f "$c" ] && m5a_patch_cpio_file "$w/$c"; done
   elif [ -f ramdisk.cpio ]; then m5a_patch_cpio_file "$w/ramdisk.cpio"

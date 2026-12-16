@@ -9,6 +9,15 @@ vendor_dlkm_a.img dist/vendor_dlkm/vendor_dlkm.img (EROFS)
 """
 import argparse, os, shutil, struct, subprocess, sys, hashlib, glob
 
+PART_SIZES = {"boot": 67108864, "vendor_boot": 104857600, "dtbo": 8388608}   # M5A partitions (stock dumps / recovery tree)
+STAMPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ak3", "ak3_avbfooter")
+
+def stamp(img, part):
+    """The Unisoc bootloader sizes boot/vendor_boot/dtbo from the AVB footer at the END of the partition.
+    A stale stock footer (e.g. boot original_image_size=39723008) truncates a bigger new kernel -> instant bootloop.
+    So every image is padded to the exact partition size with a fresh unsigned hash footer."""
+    subprocess.run(["sh", STAMPER, img, part, str(PART_SIZES[part])], check=True)
+
 def al(n, a): return (n + a - 1) // a * a
 def pad(b, a): return b + b"\0" * (al(len(b), a) - len(b))
 
@@ -88,6 +97,10 @@ def pack_vendor_boot(stock, modules_dir, dtb_img, out):
     rd2 = open("/tmp/_rd2.lz4", "rb").read()
     dtb2 = open(dtb_img, "rb").read()
     hdr = bytearray(d[:hs])
+    cmd = bytes(hdr[28:28 + 2048]).split(b"\0")[0].decode()
+    for flag in ("panic=5", "ignore_loglevel"):
+        if flag.split("=")[0] not in cmd: cmd += " " + flag
+    hdr[28:28 + 2048] = cmd.encode().ljust(2048, b"\0")
     struct.pack_into("<I", hdr, 24, len(rd2))
     struct.pack_into("<I", hdr, 2100, len(dtb2))
     if ver >= 4 and ts: struct.pack_into("<I", tab, 0, len(rd2))
@@ -105,13 +118,19 @@ def main():
     print(f"boot_a.img: kernel {ks} bytes, stock ramdisk {rs} bytes kept")
     n, kept, rdsz = pack_vendor_boot(a.stock_vendor_boot, f"{a.dist}/modules/vendor_boot", f"{a.dist}/dtb/dtb-vendor_boot.img", f"{a.out}/vendor_boot_a.img")
     print(f"vendor_boot_a.img: {n} module/metadata files injected, {kept} stock ramdisk entries kept, ramdisk {rdsz} bytes")
+    stamp(f"{a.out}/boot_a.img", "boot"); stamp(f"{a.out}/vendor_boot_a.img", "vendor_boot")
     for src, dst in ((f"{a.dist}/dtbo/dtbo-m5a-multi.img", "dtbo_a.img"), (f"{a.dist}/vendor_dlkm/vendor_dlkm.img", "vendor_dlkm_a.img")):
-        if os.path.exists(src): shutil.copy(src, f"{a.out}/{dst}")
+        if os.path.exists(src):
+            shutil.copy(src, f"{a.out}/{dst}")
+            if dst == "dtbo_a.img": stamp(f"{a.out}/{dst}", "dtbo")
         else: print("WARNING: missing", src)
     with open(f"{a.out}/SHA256SUMS.txt", "w") as f:
         for p in sorted(glob.glob(f"{a.out}/*.img")):
             f.write(hashlib.sha256(open(p, "rb").read()).hexdigest() + "  " + os.path.basename(p) + "\n")
     open(f"{a.out}/FLASH.txt", "w").write("""M5A 5.15 images (slot a). UNTESTED on hardware. Keep your M5A PAC dump to restore.
+
+boot_a / vendor_boot_a / dtbo_a are padded to the EXACT partition size (64 MiB / 100 MiB / 8 MiB) with a fresh AVB footer:
+the bootloader reads the image size from that footer.
 
   fastboot getvar current-slot          (must be a)
   fastboot flash boot_a        boot_a.img

@@ -31,6 +31,7 @@ ui_print "==============================================";
 ui_print " FreeYond M5A - Linux 5.15 GKI";
 ui_print " Target active slot: ${SLOT:-single}";
 ui_print " vbmeta and the inactive slot are NOT touched";
+ui_print " boot/vendor_boot/dtbo get fresh AVB footers (exact partition size)";
 ui_print "==============================================";
 
 find_part_block() {
@@ -65,6 +66,8 @@ write_block_img() {
   sync;
   [ "$isro" = "1" ] && blockdev --setro "$blk" 2>/dev/null || true;
 }
+
+chmod 755 "$BIN/ak3_avbfooter" 2>/dev/null || true;
 
 export M5A_KERNEL="$AKHOME/Image" M5A_DTB="$AKHOME/m5a_dtb.img" M5A_MODDIR="$AKHOME/m5a_modules/vendor_boot";
 
@@ -158,6 +161,8 @@ BOOT_BLK=$(find_part_block boot) || abort "boot${SLOT} block device not found!";
 ui_print "  -> $BOOT_BLK";
 dd if="$BOOT_BLK" of="$AKHOME/boot_orig.img" bs=1048576 || abort "Failed dumping boot${SLOT}!";
 m5a_patch_boot "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img" || abort "Failed patching boot${SLOT} (code $?)! Nothing written to boot.";
+BOOT_SZ=$(blockdev --getsize64 "$BOOT_BLK" 2>/dev/null || wc -c < "$BOOT_BLK");
+ash "$BIN/ak3_avbfooter" "$AKHOME/boot_new.img" boot "$BOOT_SZ" || abort "AVB footer failed on boot${SLOT}! Nothing written to boot.";
 write_block_img "$AKHOME/boot_new.img" "$BOOT_BLK" "boot${SLOT}";
 rm -f "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img";
 ui_print "  -> boot${SLOT} flashed!";
@@ -171,6 +176,8 @@ VBOOT_BLK=$(find_part_block vendor_boot) || abort "vendor_boot${SLOT} block devi
 ui_print "  -> $VBOOT_BLK";
 dd if="$VBOOT_BLK" of="$AKHOME/vb_orig.img" bs=1048576 || abort "Failed dumping vendor_boot${SLOT}!";
 m5a_patch_vendor_boot "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img" || abort "Failed patching vendor_boot${SLOT} (code $?)! Nothing written to vendor_boot.";
+VBOOT_SZ=$(blockdev --getsize64 "$VBOOT_BLK" 2>/dev/null || wc -c < "$VBOOT_BLK");
+ash "$BIN/ak3_avbfooter" "$AKHOME/vb_new.img" vendor_boot "$VBOOT_SZ" || abort "AVB footer failed on vendor_boot${SLOT}! Nothing written to vendor_boot.";
 write_block_img "$AKHOME/vb_new.img" "$VBOOT_BLK" "vendor_boot${SLOT}";
 rm -f "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img";
 ui_print "  -> vendor_boot${SLOT} flashed ($M5A_PATCHED ramdisk(s) updated)!";
