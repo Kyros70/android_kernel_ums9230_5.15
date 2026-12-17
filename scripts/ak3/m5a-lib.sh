@@ -3,6 +3,9 @@
 #   M5A_KERNEL  raw 5.15 Image          M5A_DTB     wrapped DTB (mkdtboimg table) for vendor_boot
 #   M5A_MODDIR  dir with lib/modules payload (.ko + modules.* metadata)
 
+# AnyKernel3 ships magiskboot in $BIN; use it when it is not already on PATH
+if [ -n "$BIN" ] && [ -x "$BIN/magiskboot" ]; then magiskboot() { "$BIN/magiskboot" "$@"; }; fi
+
 # m5a_patch_boot <in boot.img> <out boot.img> : swap ONLY the kernel, keep the ROM's ramdisk/header
 m5a_patch_boot() {
   local in="$1" out="$2" w rc

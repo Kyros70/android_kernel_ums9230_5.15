@@ -130,7 +130,8 @@ jobs:
           mkdir -p stock images
           curl -fSL --retry 5 -o stock/boot.img "https://raw.githubusercontent.com/Kyros70/temp/m5a/dump/boot.img"
           curl -fSL --retry 5 -o stock/vendor_boot.img "https://github.com/Kyros70/temp/releases/download/m5a-dump-1/vendor_boot.img"
-          python3 common/scripts/pack_m5a_images.py --stock-boot stock/boot.img --stock-vendor-boot stock/vendor_boot.img --dist dist --out images
+          curl -fSL --retry 5 -o stock/dtbo.img "https://raw.githubusercontent.com/Kyros70/temp/m5a/dump/dtbo.img"
+          python3 common/scripts/pack_m5a_images.py --stock-boot stock/boot.img --stock-vendor-boot stock/vendor_boot.img --stock-dtbo stock/dtbo.img --dist dist --out images
           ls -l images; cat images/SHA256SUMS.txt
 
       - name: Upload flashable images
@@ -145,13 +146,14 @@ jobs:
         if: inputs.dtbo_only != true
         run: |
           git clone --depth 1 https://github.com/osm0sis/AnyKernel3 ak3base
-          mkdir -p ak3out
+          mkdir -p ak3out stock
+          [ -f stock/dtbo.img ] || curl -fSL --retry 5 -o stock/dtbo.img "https://raw.githubusercontent.com/Kyros70/temp/m5a/dump/dtbo.img"
           N="${{ github.run_number }}"
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 1 --out "ak3out/M5A-515-S1-kernel-only-run$N.zip"
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 2 --out "ak3out/M5A-515-S2-plus-vendor_boot-run$N.zip"
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 3 --out "ak3out/M5A-515-S3-plus-dtbo-run$N.zip"
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 4 --out "ak3out/M5A-515-S4-full-run$N.zip"
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 4 --footer stamp --out "ak3out/M5A-515-S4-full-stampedfooters-run$N.zip"
+          for spec in "1 S1-kernel-only" "2 S2-plus-vendor_boot" "3 S3-plus-dtbo" "4 S4-full"; do
+            set -- $spec
+            python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage "$1" --stock-dtbo stock/dtbo.img \
+              --out "ak3out/M5A-515-$2-run$N.zip"
+          done
           cp dist/boot/Image ak3out/Image
           ls -l ak3out; (cd ak3out && sha256sum *.zip Image | tee SHA256SUMS.txt)
 

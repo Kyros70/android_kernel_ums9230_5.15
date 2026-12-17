@@ -1,8 +1,10 @@
 ### AnyKernel3 Ramdisk Mod Script
 ## FreeYond M5A (UMS9230 / 1H10) - Linux 5.15.178 GKI + Unisoc vendor modules
-## Flashes ACTIVE SLOT ONLY: boot (kernel swap, ROM ramdisk kept), vendor_boot (DTB + modules), dtbo, vendor_dlkm.
-## vbmeta is NOT touched (verification must already be disabled).
-## Adapted from Seuj09/android_kernel_ums9230_5.15 scripts/pack_anykernel3.sh without the AVB footer parts.
+## Flashes ACTIVE SLOT ONLY. Stages (file "stage" in the zip): 2 = boot + vendor_boot, 3 = + dtbo, 4 = + vendor_dlkm.
+## boot uses the same AnyKernel3 split_boot/flash_boot flow as the KyroKernel zip (magiskboot keeps the signed stock
+## vbmeta block and fixes the footer size). vendor_boot goes through magiskboot the same way; dtbo is the STOCK table with
+## only entry 1 replaced, already padded to 8 MiB with a corrected footer.
+## vendor_dlkm flashing is adapted from Seuj09/android_kernel_ums9230_5.15 scripts/pack_anykernel3.sh.
 
 properties() { '
 kernel.string=M5A 5.15.178 GKI
@@ -20,18 +22,18 @@ supported.patchlevels=
 BLOCK=boot;
 IS_SLOT_DEVICE=1;
 RAMDISK_COMPRESSION=auto;
-PATCH_VBMETA_FLAG=0;
-NO_VBMETA_PARTITION_PATCH=1;
+PATCH_VBMETA_FLAG=auto;
 
 . tools/ak3-core.sh;
 . "$AKHOME/m5a-lib.sh";
 
+STAGE=$(cat "$AKHOME/stage" 2>/dev/null || echo 4);
+
 ui_print " ";
 ui_print "==============================================";
-ui_print " FreeYond M5A - Linux 5.15 GKI";
+ui_print " FreeYond M5A - Linux 5.15 GKI  (stage $STAGE)";
 ui_print " Target active slot: ${SLOT:-single}";
-ui_print " vbmeta and the inactive slot are NOT touched";
-
+ui_print " inactive slot is NOT touched";
 ui_print "==============================================";
 
 find_part_block() {
@@ -51,8 +53,9 @@ find_part_block() {
   return 1;
 }
 
+# same as AnyKernel3's flash_boot: the image, then zeros to the end of the partition (no stale data or footer survives)
 write_block_img() {
-  local img="$1" blk="$2" label="$3" isro imgsz blksz dd_err;
+  local img="$1" blk="$2" label="$3" isro imgsz blksz;
   imgsz=$(wc -c < "$img");
   blksz=$(blockdev --getsize64 "$blk" 2>/dev/null || wc -c < "$blk");
   if [ "$imgsz" -gt "$blksz" ]; then
@@ -62,17 +65,10 @@ write_block_img() {
   blockdev --setrw /dev/block/by-name/super 2>/dev/null || true;
   blockdev --setrw /dev/block/bootdevice/by-name/super 2>/dev/null || true;
   blockdev --setrw "$blk" 2>/dev/null || true;
-  dd_err=$(dd if="$img" of="$blk" bs=4096 2>&1) || abort "Failed writing $label to $blk: $dd_err";
+  cat "$img" /dev/zero > "$blk" 2>/dev/null || true;
   sync;
   [ "$isro" = "1" ] && blockdev --setro "$blk" 2>/dev/null || true;
 }
-
-chmod 755 "$BIN/ak3_avbfooter" 2>/dev/null || true;
-
-# bisect switches (files inside the zip): stage = 2 (+vendor_boot) | 3 (+dtbo) | 4 (+vendor_dlkm), footer = magiskboot | stamp
-STAGE=$(cat "$AKHOME/stage" 2>/dev/null || echo 4);
-FOOTER=$(cat "$AKHOME/footer" 2>/dev/null || echo magiskboot);
-ui_print " Stage: $STAGE  footer mode: $FOOTER";
 
 export M5A_KERNEL="$AKHOME/Image" M5A_DTB="$AKHOME/m5a_dtb.img" M5A_MODDIR="$AKHOME/m5a_modules/vendor_boot";
 
@@ -160,23 +156,21 @@ fi;
 fi;
 
 # ============================================================================
-# [1/4] boot${SLOT}: swap ONLY the kernel Image (keep the ROM's ramdisk: stock / GSI / Magisk)
+# [1/4] boot${SLOT}: kernel only, AnyKernel3's own flow (keeps the ROM's ramdisk: stock / GSI / Magisk)
 # ============================================================================
 ui_print " ";
-ui_print "[1/4] Patching boot${SLOT} (kernel only)...";
-BOOT_BLK=$(find_part_block boot) || abort "boot${SLOT} block device not found!";
-ui_print "  -> $BOOT_BLK";
-dd if="$BOOT_BLK" of="$AKHOME/boot_orig.img" bs=1048576 || abort "Failed dumping boot${SLOT}!";
-m5a_patch_boot "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img" || abort "Failed patching boot${SLOT} (code $?)! Nothing written to boot.";
-BOOT_SZ=$(blockdev --getsize64 "$BOOT_BLK" 2>/dev/null || wc -c < "$BOOT_BLK");
-if [ "$FOOTER" = "stamp" ]; then ash "$BIN/ak3_avbfooter" "$AKHOME/boot_new.img" boot "$BOOT_SZ" || abort "AVB footer failed on boot${SLOT}! Nothing written to boot."; fi;
-write_block_img "$AKHOME/boot_new.img" "$BOOT_BLK" "boot${SLOT}";
-rm -f "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img";
+ui_print "[1/4] Patching boot${SLOT} (kernel only, AnyKernel3 split_boot/flash_boot)...";
+split_boot;
+patch_cmdline "ignore_loglevel" "ignore_loglevel";
+patch_cmdline "initcall_debug" "initcall_debug";
+patch_cmdline "loglevel=" "loglevel=8";
+ui_print "- $(strings "$AKHOME"/Image 2>/dev/null | grep -E -m1 'Linux version.*#' | awk '{print $3}')";
+flash_boot;
 ui_print "  -> boot${SLOT} flashed!";
 
 if [ "$STAGE" -ge 2 ]; then
 # ============================================================================
-# [2/4] vendor_boot${SLOT}: new DTB, 5.15 first-stage modules, fstab avb stripped
+# [2/4] vendor_boot${SLOT}: new DTB, 5.15 first-stage modules, fstab avb stripped (magiskboot, footer kept/fixed)
 # ============================================================================
 ui_print " ";
 ui_print "[2/4] Patching vendor_boot${SLOT} (DTB + modules)...";
@@ -184,8 +178,6 @@ VBOOT_BLK=$(find_part_block vendor_boot) || abort "vendor_boot${SLOT} block devi
 ui_print "  -> $VBOOT_BLK";
 dd if="$VBOOT_BLK" of="$AKHOME/vb_orig.img" bs=1048576 || abort "Failed dumping vendor_boot${SLOT}!";
 m5a_patch_vendor_boot "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img" || abort "Failed patching vendor_boot${SLOT} (code $?)! Nothing written to vendor_boot.";
-VBOOT_SZ=$(blockdev --getsize64 "$VBOOT_BLK" 2>/dev/null || wc -c < "$VBOOT_BLK");
-if [ "$FOOTER" = "stamp" ]; then ash "$BIN/ak3_avbfooter" "$AKHOME/vb_new.img" vendor_boot "$VBOOT_SZ" || abort "AVB footer failed on vendor_boot${SLOT}! Nothing written to vendor_boot."; fi;
 write_block_img "$AKHOME/vb_new.img" "$VBOOT_BLK" "vendor_boot${SLOT}";
 rm -f "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img";
 ui_print "  -> vendor_boot${SLOT} flashed ($M5A_PATCHED ramdisk(s) updated)!";
@@ -193,7 +185,7 @@ fi;
 
 if [ "$STAGE" -ge 3 ]; then
 # ============================================================================
-# [3/4] dtbo${SLOT}: M5A board table (ids 0x1900,0x1100,0x4900,0x4100,0x6100,0x1100; lk boots index 1)
+# [3/4] dtbo${SLOT}: STOCK table with only entry 1 (id 0x1100, sc-id "1h10 1000") replaced; 8 MiB with stock vbmeta + footer
 # ============================================================================
 ui_print " ";
 ui_print "[3/4] Flashing dtbo${SLOT}...";
@@ -223,6 +215,6 @@ fi;
 
 ui_print " ";
 ui_print "==============================================";
-ui_print " M5A 5.15 flash COMPLETE (slot ${SLOT:-single})!";
+ui_print " M5A 5.15 flash COMPLETE (stage $STAGE, slot ${SLOT:-single})!";
 ui_print " Reboot to System. If it does not boot, reflash your stock images.";
 ui_print "==============================================";

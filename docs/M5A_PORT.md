@@ -57,3 +57,11 @@ The workflow builds one zip per stage. Flash them in order, each from recovery, 
 - S2 adds vendor_boot (new DTB + modules, cmdline panic=5 ignore_loglevel), S3 adds dtbo, S4 adds vendor_dlkm.
 - footer mode: default `magiskboot` (proven for boot); `stamp` uses ak3_avbfooter's unsigned footers.
 After a failed boot go back to recovery and save /sys/fs/pstore (dmesg-ramoops-*, console-ramoops-*).
+
+## DTBO layout (probable cause of the instant bootloop)
+Stock M5A dtbo: 6 entries, table id == the blob's sprd,board_id, and every blob has its OWN sprd,sc-id
+("1h10 go", "1h10 1000", "4h10 go", "4h10 1000", "6h10 1000", "7h10 1000"); ids 0x1100 appear twice (entries 1 and 5), so LK
+must tell them apart by sc-id. mkdtboimg with N copies of one blob (what the build script did, and what the 21-entry X6525
+table does) gives six entries that all claim 0x1100 / "1h10 1000" under different table ids.
+`scripts/dtbo_tools.py` keeps the stock table and replaces only entry 1; `scripts/make_m5a_dtbo.py` does that for any overlay.
+Verified: replacing entry 1 with its own stock blob reproduces the stock dtbo byte for byte.

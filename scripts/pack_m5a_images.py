@@ -8,15 +8,17 @@ dtbo_a.img        dist/dtbo/dtbo-m5a-multi.img (stock table ids, index 1 = 0x110
 vendor_dlkm_a.img dist/vendor_dlkm/vendor_dlkm.img (EROFS)
 """
 import argparse, os, shutil, struct, subprocess, sys, hashlib, glob
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import avbfoot, dtbo_tools
 
 PART_SIZES = {"boot": 67108864, "vendor_boot": 104857600, "dtbo": 8388608}   # M5A partitions (stock dumps / recovery tree)
-STAMPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ak3", "ak3_avbfooter")
 
-def stamp(img, part):
-    """The Unisoc bootloader sizes boot/vendor_boot/dtbo from the AVB footer at the END of the partition.
-    A stale stock footer (e.g. boot original_image_size=39723008) truncates a bigger new kernel -> instant bootloop.
-    So every image is padded to the exact partition size with a fresh unsigned hash footer."""
-    subprocess.run(["sh", STAMPER, img, part, str(PART_SIZES[part])], check=True)
+def restamp_file(path, stock_path, part, payload_size_fn):
+    """pad to the exact partition size and give it the stock signed vbmeta block + a corrected AVB footer,
+    exactly like magiskboot / the KyroKernel zip (the bootloader sizes the image from that footer)"""
+    img = open(path, "rb").read(); stock = open(stock_path, "rb").read()
+    n = payload_size_fn(img)
+    open(path, "wb").write(avbfoot.restamp(img[:n], stock, PART_SIZES[part]))
 
 def al(n, a): return (n + a - 1) // a * a
 def pad(b, a): return b + b"\0" * (al(len(b), a) - len(b))
@@ -110,7 +112,7 @@ def pack_vendor_boot(stock, modules_dir, dtb_img, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stock-boot", required=True); ap.add_argument("--stock-vendor-boot", required=True)
+    ap.add_argument("--stock-boot", required=True); ap.add_argument("--stock-vendor-boot", required=True); ap.add_argument("--stock-dtbo", required=True)
     ap.add_argument("--dist", required=True); ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -118,26 +120,29 @@ def main():
     print(f"boot_a.img: kernel {ks} bytes, stock ramdisk {rs} bytes kept")
     n, kept, rdsz = pack_vendor_boot(a.stock_vendor_boot, f"{a.dist}/modules/vendor_boot", f"{a.dist}/dtb/dtb-vendor_boot.img", f"{a.out}/vendor_boot_a.img")
     print(f"vendor_boot_a.img: {n} module/metadata files injected, {kept} stock ramdisk entries kept, ramdisk {rdsz} bytes")
-    stamp(f"{a.out}/boot_a.img", "boot"); stamp(f"{a.out}/vendor_boot_a.img", "vendor_boot")
-    for src, dst in ((f"{a.dist}/dtbo/dtbo-m5a-multi.img", "dtbo_a.img"), (f"{a.dist}/vendor_dlkm/vendor_dlkm.img", "vendor_dlkm_a.img")):
-        if os.path.exists(src):
-            shutil.copy(src, f"{a.out}/{dst}")
-            if dst == "dtbo_a.img": stamp(f"{a.out}/{dst}", "dtbo")
-        else: print("WARNING: missing", src)
+    restamp_file(f"{a.out}/boot_a.img", a.stock_boot, "boot", avbfoot.boot_payload_size)
+    restamp_file(f"{a.out}/vendor_boot_a.img", a.stock_vendor_boot, "vendor_boot", avbfoot.vendor_boot_payload_size)
+    # dtbo: the STOCK table (distinct sc-id per entry, which LK relies on) with only entry 1 (id 0x1100, "1h10 1000") replaced
+    stock_dtbo = open(a.stock_dtbo, "rb").read()
+    new_dtbo = dtbo_tools.replace_entry(stock_dtbo[:dtbo_tools.payload_size(stock_dtbo)], 1,
+                                        open(f"{a.dist}/dtbo/ums9230-m5a-overlay.dtbo", "rb").read())
+    open(f"{a.out}/dtbo_a.img", "wb").write(avbfoot.restamp(new_dtbo, stock_dtbo, PART_SIZES["dtbo"]))
+    src = f"{a.dist}/vendor_dlkm/vendor_dlkm.img"
+    if os.path.exists(src): shutil.copy(src, f"{a.out}/vendor_dlkm_a.img")
+    else: print("WARNING: missing", src)
     with open(f"{a.out}/SHA256SUMS.txt", "w") as f:
         for p in sorted(glob.glob(f"{a.out}/*.img")):
             f.write(hashlib.sha256(open(p, "rb").read()).hexdigest() + "  " + os.path.basename(p) + "\n")
     open(f"{a.out}/FLASH.txt", "w").write("""M5A 5.15 images (slot a). UNTESTED on hardware. Keep your M5A PAC dump to restore.
 
-boot_a / vendor_boot_a / dtbo_a are padded to the EXACT partition size (64 MiB / 100 MiB / 8 MiB) with a fresh AVB footer:
-the bootloader reads the image size from that footer.
+boot_a / vendor_boot_a / dtbo_a are padded to the EXACT partition size (64 MiB / 100 MiB / 8 MiB) with the stock signed
+vbmeta block and a corrected AVB footer (same as magiskboot/KyroKernel): the bootloader reads the image size from it.
 
   fastboot getvar current-slot          (must be a)
   fastboot flash boot_a        boot_a.img
   fastboot flash vendor_boot_a vendor_boot_a.img
   fastboot flash dtbo_a        dtbo_a.img
-  fastboot flash --disable-verity --disable-verification vbmeta_a <stock vbmeta_a>
-  (same flags for vbmeta_system_a, vbmeta_vendor_a, vbmeta_system_ext_a, vbmeta_product_a)
+  (vbmeta: leave as you already have it - disabled)
   fastboot reboot fastboot
   fastboot flash vendor_dlkm_a vendor_dlkm_a.img     (logical partition in super)
   fastboot reboot
