@@ -31,7 +31,7 @@ ui_print "==============================================";
 ui_print " FreeYond M5A - Linux 5.15 GKI";
 ui_print " Target active slot: ${SLOT:-single}";
 ui_print " vbmeta and the inactive slot are NOT touched";
-ui_print " boot/vendor_boot/dtbo get fresh AVB footers (exact partition size)";
+
 ui_print "==============================================";
 
 find_part_block() {
@@ -69,8 +69,14 @@ write_block_img() {
 
 chmod 755 "$BIN/ak3_avbfooter" 2>/dev/null || true;
 
+# bisect switches (files inside the zip): stage = 2 (+vendor_boot) | 3 (+dtbo) | 4 (+vendor_dlkm), footer = magiskboot | stamp
+STAGE=$(cat "$AKHOME/stage" 2>/dev/null || echo 4);
+FOOTER=$(cat "$AKHOME/footer" 2>/dev/null || echo magiskboot);
+ui_print " Stage: $STAGE  footer mode: $FOOTER";
+
 export M5A_KERNEL="$AKHOME/Image" M5A_DTB="$AKHOME/m5a_dtb.img" M5A_MODDIR="$AKHOME/m5a_modules/vendor_boot";
 
+if [ "$STAGE" -ge 4 ]; then
 # ============================================================================
 # [0/4] Pre-flight vendor_dlkm${SLOT} (ensure RW mapping + 4KB write probe)
 # ============================================================================
@@ -151,6 +157,7 @@ if [ "$VD_RW_OK" = "0" ]; then
   [ -x "$BIN/lptools_static" ] && "$BIN/lptools_static" remove vendor_dlkm_ak3 2>/dev/null || true;
   abort "vendor_dlkm${SLOT} is not writable (blk=${VD_BLK:-none}, sz=${VD_BLK_SZ:-0}, need=${VD_IMG_SZ})! Nothing was modified — flash vendor_dlkm.img via fastbootd or reboot recovery.";
 fi;
+fi;
 
 # ============================================================================
 # [1/4] boot${SLOT}: swap ONLY the kernel Image (keep the ROM's ramdisk: stock / GSI / Magisk)
@@ -162,11 +169,12 @@ ui_print "  -> $BOOT_BLK";
 dd if="$BOOT_BLK" of="$AKHOME/boot_orig.img" bs=1048576 || abort "Failed dumping boot${SLOT}!";
 m5a_patch_boot "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img" || abort "Failed patching boot${SLOT} (code $?)! Nothing written to boot.";
 BOOT_SZ=$(blockdev --getsize64 "$BOOT_BLK" 2>/dev/null || wc -c < "$BOOT_BLK");
-ash "$BIN/ak3_avbfooter" "$AKHOME/boot_new.img" boot "$BOOT_SZ" || abort "AVB footer failed on boot${SLOT}! Nothing written to boot.";
+if [ "$FOOTER" = "stamp" ]; then ash "$BIN/ak3_avbfooter" "$AKHOME/boot_new.img" boot "$BOOT_SZ" || abort "AVB footer failed on boot${SLOT}! Nothing written to boot."; fi;
 write_block_img "$AKHOME/boot_new.img" "$BOOT_BLK" "boot${SLOT}";
 rm -f "$AKHOME/boot_orig.img" "$AKHOME/boot_new.img";
 ui_print "  -> boot${SLOT} flashed!";
 
+if [ "$STAGE" -ge 2 ]; then
 # ============================================================================
 # [2/4] vendor_boot${SLOT}: new DTB, 5.15 first-stage modules, fstab avb stripped
 # ============================================================================
@@ -177,11 +185,13 @@ ui_print "  -> $VBOOT_BLK";
 dd if="$VBOOT_BLK" of="$AKHOME/vb_orig.img" bs=1048576 || abort "Failed dumping vendor_boot${SLOT}!";
 m5a_patch_vendor_boot "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img" || abort "Failed patching vendor_boot${SLOT} (code $?)! Nothing written to vendor_boot.";
 VBOOT_SZ=$(blockdev --getsize64 "$VBOOT_BLK" 2>/dev/null || wc -c < "$VBOOT_BLK");
-ash "$BIN/ak3_avbfooter" "$AKHOME/vb_new.img" vendor_boot "$VBOOT_SZ" || abort "AVB footer failed on vendor_boot${SLOT}! Nothing written to vendor_boot.";
+if [ "$FOOTER" = "stamp" ]; then ash "$BIN/ak3_avbfooter" "$AKHOME/vb_new.img" vendor_boot "$VBOOT_SZ" || abort "AVB footer failed on vendor_boot${SLOT}! Nothing written to vendor_boot."; fi;
 write_block_img "$AKHOME/vb_new.img" "$VBOOT_BLK" "vendor_boot${SLOT}";
 rm -f "$AKHOME/vb_orig.img" "$AKHOME/vb_new.img";
 ui_print "  -> vendor_boot${SLOT} flashed ($M5A_PATCHED ramdisk(s) updated)!";
+fi;
 
+if [ "$STAGE" -ge 3 ]; then
 # ============================================================================
 # [3/4] dtbo${SLOT}: M5A board table (ids 0x1900,0x1100,0x4900,0x4100,0x6100,0x1100; lk boots index 1)
 # ============================================================================
@@ -190,7 +200,9 @@ ui_print "[3/4] Flashing dtbo${SLOT}...";
 DTBO_BLK=$(find_part_block dtbo) || abort "dtbo${SLOT} block device not found!";
 write_block_img "$AKHOME/dtbo.img" "$DTBO_BLK" "dtbo${SLOT}";
 ui_print "  -> dtbo${SLOT} flashed!";
+fi;
 
+if [ "$STAGE" -ge 4 ]; then
 # ============================================================================
 # [4/4] vendor_dlkm${SLOT}: Flash EROFS 5.15 modules image
 # ============================================================================
@@ -206,6 +218,7 @@ elif [ -n "$VD_BLK" ]; then
 else
   ui_print "  !! WARNING: vendor_dlkm${SLOT} block device not mapped in this recovery.";
   ui_print "  !! Flash vendor_dlkm.img via fastbootd: fastboot flash vendor_dlkm${SLOT} vendor_dlkm.img";
+fi;
 fi;
 
 ui_print " ";

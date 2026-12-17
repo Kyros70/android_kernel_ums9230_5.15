@@ -141,14 +141,19 @@ jobs:
           path: images/
           retention-days: 14
 
-      - name: Pack AnyKernel3 zip (TWRP)
+      - name: Pack AnyKernel3 zips (TWRP) - staged for bisecting a bootloop
         if: inputs.dtbo_only != true
         run: |
           git clone --depth 1 https://github.com/osm0sis/AnyKernel3 ak3base
           mkdir -p ak3out
-          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base \
-            --out "ak3out/M5A-5.15.178-AK3-run${{ github.run_number }}.zip"
-          ls -l ak3out; (cd ak3out && sha256sum *.zip | tee SHA256SUMS.txt)
+          N="${{ github.run_number }}"
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 1 --out "ak3out/M5A-515-S1-kernel-only-run$N.zip"
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 2 --out "ak3out/M5A-515-S2-plus-vendor_boot-run$N.zip"
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 3 --out "ak3out/M5A-515-S3-plus-dtbo-run$N.zip"
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 4 --out "ak3out/M5A-515-S4-full-run$N.zip"
+          python3 common/scripts/pack_m5a_anykernel3.py --dist dist --ak3 ak3base --stage 4 --footer stamp --out "ak3out/M5A-515-S4-full-stampedfooters-run$N.zip"
+          cp dist/boot/Image ak3out/Image
+          ls -l ak3out; (cd ak3out && sha256sum *.zip Image | tee SHA256SUMS.txt)
 
       - name: Upload AnyKernel3 zip
         if: inputs.dtbo_only != true
@@ -179,6 +184,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar --zstd -cf m5a-515-dist.tar.zst -C dist .
-          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst images/*.img ak3out/*.zip \
+          gh release create "m5a-515-${{ github.run_number }}" m5a-515-dist.tar.zst images/*.img ak3out/*.zip ak3out/Image \
             --repo "$GITHUB_REPOSITORY" --title "M5A 5.15 run ${{ github.run_number }}" \
             --notes "FreeYond M5A 5.15.178 GKI build. See SHA256SUMS / build-summary in the artifact."

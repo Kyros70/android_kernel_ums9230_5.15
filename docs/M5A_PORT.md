@@ -49,3 +49,11 @@ makes the bootloader load a truncated kernel -> instant bootloop with no pstore 
 therefore padded to the exact partition size (64 MiB / 100 MiB / 8 MiB) and stamped with `scripts/ak3/ak3_avbfooter`
 (Seuj09's POSIX stamper: unsigned SHA-256 hash descriptor + AVBf footer). vendor_boot cmdline gets `panic=5 ignore_loglevel`
 so console-ramoops records the whole boot log.
+
+## Bisecting a bootloop (staged zips)
+The workflow builds one zip per stage. Flash them in order, each from recovery, and stop at the first one that loops:
+- S1 kernel only: the same split_boot/flash_boot flow as the KyroKernel zip (AnyKernel3 zeroes the partition and magiskboot
+  rewrites the AVB footer, keeping the signed stock vbmeta block). Everything else stays stock.
+- S2 adds vendor_boot (new DTB + modules, cmdline panic=5 ignore_loglevel), S3 adds dtbo, S4 adds vendor_dlkm.
+- footer mode: default `magiskboot` (proven for boot); `stamp` uses ak3_avbfooter's unsigned footers.
+After a failed boot go back to recovery and save /sys/fs/pstore (dmesg-ramoops-*, console-ramoops-*).
