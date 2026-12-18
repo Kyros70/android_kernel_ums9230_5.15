@@ -73,11 +73,11 @@ jobs:
           sparse-checkout: |
             kernel_modules/common/camera
 
-      - name: Checkout SukiSU Nova builtin (full git history for version detection)
+      - name: Checkout SukiSU Nova (kprobe hooks) (full git history for version detection)
         uses: actions/checkout@v4
         with:
           repository: SukiSU-Nova/SukiSU-Nova
-          ref: builtin
+          ref: main
           path: common/ReSukiSU
           fetch-depth: 0
 
