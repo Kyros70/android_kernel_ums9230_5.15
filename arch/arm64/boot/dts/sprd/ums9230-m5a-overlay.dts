@@ -12,7 +12,7 @@
  *  - Fingerprint: chipone,fingerprint (fpreset=ap_gpio 169, fpint=eic_async 29)
  *  - Chargers: I2C5 bq2560x@6b (master + otg-vbus), I2C4 eta6937@6a (slave, en=GPIO172)
  *    + 5000mAh 4.432V battery + SC2730 FGU + SC2730 SFCP/PD fast charger
- *  - Flash: I2C4 flash-ic@63 (ocp81375, torch-en=GPIO139, chip-en=GPIO138)
+ *  - Flash: I2C4 flash-ic@63 (ocp8137, torch-en=GPIO32, chip-en=GPIO138, flash-en=GPIO139, sync=GPIO121)
  *  - Audio: SC2730 codec + external speaker PA (GPIO156, info=<0 0 1 0>)
  *  - Cameras: I2C0 sensor-main@20, I2C6 sensor-sub@5a,
  *    I2C1 sensor-main2@20, sensor-sub2@41, sensor-main3@61
@@ -512,9 +512,9 @@
 	};
 
 	flash_ic: flash-ic@63 {
-		compatible = "sprd,flash-ocp81375";
+		compatible = "sprd,flash-ocp8137";
 		reg = <0x63>;
-		sprd,flash-ic = <81375>;
+		sprd,flash-ic = <8137>;
 		sprd,torch = <1>;
 		sprd,preflash = <1>;
 		sprd,highlight = <1>;
@@ -522,9 +522,12 @@
 		sprd,preflash-level = <128>;
 		sprd,highlight-level = <128>;
 		sprd,lvfm-enable = <1>;
-		flash-torch-en-gpios = <&ap_gpio 139 0>;
+		flash-torch-en-gpios = <&ap_gpio 32 0>;
 		flash-chip-en-gpios = <&ap_gpio 138 0>;
+		flash-en-gpios = <&ap_gpio 139 0>;
+		flash-sync-gpios = <&ap_gpio 121 0>;
 	};
+
 };
 
 &i2c5 {

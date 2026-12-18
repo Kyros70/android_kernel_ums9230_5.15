@@ -2207,6 +2207,7 @@ OPTIONAL_EXT_MODULES=(
   "common/camera/flash/flash_drv"
   "common/camera/flash/aw36515"
   "common/camera/flash/ocp81375"
+  "common/camera/flash/ocp8137"
   "common/camera/sensor"
   "common/camera/core"
 )
