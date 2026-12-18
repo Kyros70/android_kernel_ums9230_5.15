@@ -27,8 +27,8 @@ export ARCH=arm64
 export SUBARCH=arm64
 export LLVM=1
 export LLVM_IAS=1
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Helix}"
-export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Tweaked}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Kyros70+Seuj09}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-github}"
 
 # Unisoc 5.15 BSP environment variables required by in-tree DT & external Kbuilds
 export BSP_KERNEL_VERSION="kernel5.15"
@@ -199,9 +199,9 @@ make "${MAKE_FLAGS[@]}" -j"$JOBS" Image Image.lz4 Image.gz modules
 KREL="$(make -s "${MAKE_FLAGS[@]}" kernelrelease)"
 echo "Built kernel release: $KREL"
 case "$KREL" in
-  *Helix-Tweaked*) ;;
+  *KyroKernel*) ;;
   *)
-    echo "ERROR: Unexpected kernelrelease '$KREL' (expected 'Helix-Tweaked' branding)" >&2
+    echo "ERROR: Unexpected kernelrelease '$KREL' (expected 'KyroKernel' branding)" >&2
     exit 1
     ;;
 esac
