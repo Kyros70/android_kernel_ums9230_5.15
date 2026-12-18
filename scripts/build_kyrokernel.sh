@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Infinix Smart 8 (X6525 / UMS9230 / T606) - Linux 5.15.178 GKI + Vendor Modules Builder
+# KyroKernel (UMS9230 / T606) - Linux 5.15.178 GKI + Vendor Modules Builder
 # Expected workspace layout:
-#   $ROOT_DIR/common   -> Seuj09/android_kernel_ums9230_5.15 (branch x6525-5.15)
+#   $ROOT_DIR/common   -> Seuj09/android_kernel_ums9230_5.15 (branch KyroKernel)
 #   $ROOT_DIR/modules  -> symlink or copy of companion repo's bsp/modules
 #   $CLANG_DIR         -> AOSP clang-r450784e directory
 
@@ -27,8 +27,8 @@ export ARCH=arm64
 export SUBARCH=arm64
 export LLVM=1
 export LLVM_IAS=1
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Helix}"
-export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Tweaked}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Kyros70}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Github}"
 
 # Unisoc 5.15 BSP environment variables required by in-tree DT & external Kbuilds
 export BSP_KERNEL_VERSION="kernel5.15"
@@ -199,9 +199,9 @@ make "${MAKE_FLAGS[@]}" -j"$JOBS" Image Image.lz4 Image.gz modules
 KREL="$(make -s "${MAKE_FLAGS[@]}" kernelrelease)"
 echo "Built kernel release: $KREL"
 case "$KREL" in
-  *Helix-Tweaked*) ;;
+  *KyroKernel*) ;;
   *)
-    echo "ERROR: Unexpected kernelrelease '$KREL' (expected 'Helix-Tweaked' branding)" >&2
+    echo "ERROR: Unexpected kernelrelease '$KREL' (expected 'KyroKernel' branding)" >&2
     exit 1
     ;;
 esac
@@ -3045,7 +3045,7 @@ SAMPLE_KO="$(ls -1 "$DIST_DIR/modules/all"/*.ko 2>/dev/null | head -n1 || true)"
 VERMAGIC="$( [ -n "$SAMPLE_KO" ] && modinfo -F vermagic "$SAMPLE_KO" 2>/dev/null || echo unknown )"
 
 {
-  echo "# Infinix Smart 8 (X6525 / UMS9230) 5.15 GKI Build Summary"
+  echo "# KyroKernel (UMS9230) 5.15 GKI Build Summary"
   echo ""
   echo "- **Kernel Release:** \`$KREL\`"
   echo "- **Vermagic:** \`$VERMAGIC\`"

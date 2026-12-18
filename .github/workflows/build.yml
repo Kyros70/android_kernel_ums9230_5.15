@@ -1,9 +1,9 @@
-name: Build X6525 UMS9230 5.15 GKI
+name: Build KyroKernel UMS9230 5.15 GKI
 
 on:
   push:
     branches:
-      - x6525-5.15
+      - KyroKernel
   workflow_dispatch:
     inputs:
       lto:
@@ -63,7 +63,7 @@ jobs:
           path: companion
           fetch-depth: 1
 
-      - name: Checkout stock X6525 camera sources (isp2.6 / sensor / UAPI ABI)
+      - name: Checkout stock camera sources (isp2.6 / sensor / UAPI ABI)
         uses: actions/checkout@v4
         with:
           repository: Seuj09/kernel_transsion_ums9230
@@ -73,11 +73,11 @@ jobs:
           sparse-checkout: |
             kernel_modules/common/camera
 
-      - name: Checkout SukiSU Nova builtin (full git history for version detection)
+      - name: Checkout ReSukiSU (full git history for version detection)
         uses: actions/checkout@v4
         with:
-          repository: SukiSU-Nova/SukiSU-Nova
-          ref: builtin
+          repository: ReSukiSU/ReSukiSU
+          ref: main
           path: common/ReSukiSU
           fetch-depth: 0
 
@@ -114,11 +114,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
-          key: x6525-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-${{ github.sha }}
+          key: kyro-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-${{ github.sha }}
           restore-keys: |
-            x6525-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-
-            x6525-ccache-${{ github.event.inputs.lto || 'thin' }}-
-            x6525-ccache-
+            kyro-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-
+            kyro-ccache-${{ github.event.inputs.lto || 'thin' }}-
+            kyro-ccache-
 
       - name: Configure ccache
         run: |
@@ -138,7 +138,7 @@ jobs:
             -o tools/mkdtboimg.py
           ls -la tools/mkdtboimg.py
 
-      - name: Build X6525 5.15.178 GKI + DTBs + Vendor Modules
+      - name: Build KyroKernel 5.15.178 GKI + DTBs + Vendor Modules
         env:
           ROOT_DIR: ${{ github.workspace }}
           KERNEL_DIR: ${{ github.workspace }}/common
@@ -151,8 +151,8 @@ jobs:
           DTBO_ONLY: ${{ inputs.dtbo_only == true && '1' || '0' }}
           USE_CCACHE: "1"
         run: |
-          chmod +x common/scripts/build_x6525_515.sh
-          common/scripts/build_x6525_515.sh
+          chmod +x common/scripts/build_kyrokernel.sh
+          common/scripts/build_kyrokernel.sh
 
       - name: Package universal AnyKernel3 flashable zip
         if: ${{ inputs.dtbo_only != true }}
@@ -175,7 +175,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/ccache
-          key: x6525-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-${{ github.sha }}-${{ github.run_id }}
+          key: kyro-ccache-${{ github.event.inputs.lto || 'thin' }}-${{ github.event.inputs.pgo || 'auto' }}-${{ github.sha }}-${{ github.run_id }}
 
       - name: Publish build summary
         if: always()
@@ -195,14 +195,14 @@ jobs:
         if: ${{ success() && inputs.dtbo_only != true }}
         uses: actions/upload-artifact@v4
         with:
-          name: Helix-Tweaked-UMS9230-5.15-AK3-${{ github.run_number }}
+          name: KyroKernel-UMS9230-5.15-AK3-${{ github.run_number }}
           path: dist/anykernel3/
           retention-days: 14
 
-      - name: Upload X6525 5.15 artifacts
+      - name: Upload KyroKernel artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: x6525-5.15-artifacts-${{ github.run_number }}
+          name: kyrokernel-artifacts-${{ github.run_number }}
           path: dist/
           retention-days: 14
