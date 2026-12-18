@@ -325,6 +325,7 @@ static int parse_firmware(const struct cts_firmware *firmware,
 }
 
 #ifdef CFG_CTS_DRIVER_BUILTIN_FIRMWARE
+#include "cts_builtin_firmware.h"
 #ifdef CONFIG_CTS_SYSFS
 int cts_get_num_driver_builtin_firmware(void)
 {
@@ -586,6 +587,11 @@ const struct cts_firmware *cts_request_firmware(const struct cts_device *cts_dev
     cts_info("Request newer if match hwid: %06x fwid: %04x && ver > %04x",
         hwid, fwid, curr_firmware_ver);
 
+#ifdef CFG_CTS_DRIVER_BUILTIN_FIRMWARE
+    firmware_builtin = cts_request_newer_driver_builtin_firmware(
+        hwid, fwid, curr_firmware_ver);
+#endif
+
 #ifdef CFG_CTS_FIRMWARE_IN_FS
     firmware_from_file = cts_request_newer_firmware_from_fs(cts_dev,
 #ifdef CFG_CTS_FW_UPDATE_FILE_LOAD
@@ -593,7 +599,7 @@ const struct cts_firmware *cts_request_firmware(const struct cts_device *cts_dev
 #else
         CFG_CTS_FIRMWARE_FILENAME,
 #endif
-        curr_firmware_ver);
+        firmware_builtin ? FIRMWARE_VERSION(firmware_builtin) : curr_firmware_ver);
 #endif /* CFG_CTS_FIRMWARE_IN_FS */
 
     return firmware_from_file ? firmware_from_file : firmware_builtin;

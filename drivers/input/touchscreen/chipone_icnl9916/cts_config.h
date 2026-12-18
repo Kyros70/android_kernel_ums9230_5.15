@@ -53,7 +53,7 @@
  * firmware image is explicitly provided via request_firmware().
  */
 /* #define CFG_CTS_FIRMWARE_FORCE_UPDATE */
-/* #define CFG_CTS_DRIVER_BUILTIN_FIRMWARE */
+#define CFG_CTS_DRIVER_BUILTIN_FIRMWARE
 
 #define CFG_CTS_FIRMWARE_IN_FS
 #ifdef CFG_CTS_FIRMWARE_IN_FS

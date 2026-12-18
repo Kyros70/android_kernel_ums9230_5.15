@@ -33,7 +33,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-kyros
     timeout-minutes: 90
 
     steps:
