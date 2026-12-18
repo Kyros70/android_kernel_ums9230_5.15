@@ -381,15 +381,13 @@ CONFIG_CHECKPOINT_RESTORE=y
 CONFIG_KEYS=y
 CONFIG_PERSISTENT_KEYRINGS=y
 
-# Built-in ReSukiSU (KernelSU) support via GKI tracepoint hooks
+# Built-in SukiSU Nova (builtin branch, LSM hooks) + NoMount VFS redirection
 CONFIG_KPROBES=y
 CONFIG_KPROBE_EVENTS=y
 CONFIG_KSU=y
-CONFIG_KSU_MULTI_MANAGER_SUPPORT=y
-CONFIG_KSU_TRACEPOINT_HOOK=y
-# CONFIG_KSU_MANUAL_HOOK is not set
 # CONFIG_KSU_SUSFS is not set
 # CONFIG_KSU_DEBUG is not set
+CONFIG_NOMOUNT=y
 
 # PulseCore v1.4.0 (Full 7/7 Subsystems: Batch 1 + Batch 2 + Batch 3 Full LAVD/BORE/BinderPulse + v1.4 Low-RAM Stability & I/O-Aware ZRAM)
 CONFIG_SCHED_BORE=y
