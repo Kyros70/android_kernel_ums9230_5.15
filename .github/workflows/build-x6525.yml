@@ -31,6 +31,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: namespace-profile-kyros
@@ -206,3 +209,26 @@ jobs:
           name: x6525-5.15-artifacts-${{ github.run_number }}
           path: dist/
           retention-days: 14
+
+      - name: Pack artifacts for release
+        if: ${{ success() && inputs.dtbo_only != true }}
+        run: |
+          XZ_OPT="-T0 -3" tar -C dist -cJf x6525-5.15-artifacts-${{ github.run_number }}.tar.xz .
+
+      - name: Release kernel and artifacts
+        if: ${{ success() && inputs.dtbo_only != true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kyrokernel-${{ github.run_number }}
+          name: KyroKernel ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/anykernel3/*.zip
+            x6525-5.15-artifacts-${{ github.run_number }}.tar.xz
+
+      - name: Keep the latest 3 releases
+        if: ${{ success() && inputs.dtbo_only != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName --jq '.[].tagName' | grep '^kyrokernel-' | sort -t- -k2 -nr | tail -n +4 | while read -r old; do gh release delete "$old" --repo "${{ github.repository }}" --cleanup-tag --yes; done
