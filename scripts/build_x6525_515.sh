@@ -3120,6 +3120,12 @@ print("Patched sprd-dmabuf.c: added /dev/ion + /dev/sprd_ion dma_heap compatibil
 PYEOF
 fi
 
+# 4e-2) Build sprd_wlan_combo without PAM WiFi (SIPA hotspot hardware offload), as the 5.4 driver did
+WLAN_COMBO_KBUILD="$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/Kbuild"
+if [ -f "$WLAN_COMBO_KBUILD" ]; then
+  sed -i 's/^CONFIG_SPRD_PAMWIFI := y/CONFIG_SPRD_PAMWIFI := n/' "$WLAN_COMBO_KBUILD"
+fi
+
 # 4f) Fix Realme hardcoded Wi-Fi INI fallbacks (_hulk.ini / _latte_CD.ini -> wifi_board_config.ini)
 # X6525 ships /odm/firmware/wifi_board_config.ini; without this sc2355 triggers
 # WCN BASE error: fw assert:[CMD] CMD_DOWNLOAD_INI, [REASON] LOAD_INI_DATA_FAILED.
