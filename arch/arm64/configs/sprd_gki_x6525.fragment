@@ -66,7 +66,7 @@ CONFIG_MMC_SPRD_BOOTDEVICE=m
 CONFIG_MMC_SWCQ=m
 # CONFIG_MODULE_SIG_ALL is not set
 # CONFIG_MUSB_PIO_ONLY is not set
-CONFIG_MUSB_SPRD_LOWPOWER=y
+# CONFIG_MUSB_SPRD_LOWPOWER is not set
 # CONFIG_NL80211_TESTMODE is not set
 CONFIG_NTFS3_64BIT_CLUSTER=y
 CONFIG_NTFS3_FS=m
@@ -313,7 +313,7 @@ CONFIG_WCN_SLP=y
 # ZRAM dedup is not present in 5.15 (zero dedup overhead under swap pressure)
 # CONFIG_ZRAM_WRITEBACK is not set
 # CONFIG_ZRAM_MEMORY_TRACKING is not set
-CONFIG_SUSPEND_SKIP_SYNC=y
+# CONFIG_SUSPEND_SKIP_SYNC is not set
 
 # DroidSpaces / Linux container runtime full support (safe: all modules rebuilt from source)
 CONFIG_SYSVIPC=y
