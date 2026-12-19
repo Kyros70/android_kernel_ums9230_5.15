@@ -31,6 +31,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: namespace-profile-kyros
@@ -206,3 +209,13 @@ jobs:
           name: x6525-5.15-artifacts-${{ github.run_number }}
           path: dist/
           retention-days: 14
+
+      - name: Publish OFRP assets release (modules, dtb, m5a dtbo)
+        if: ${{ success() && inputs.dtbo_only != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ofrp-assets-${{ github.run_number }}"
+          XZ_OPT="-T0 -6" tar -C dist -cJf ofrp-assets.tar.xz modules/all modules/vendor_boot dtb dtbo/ums9230-m5a-overlay.dtbo
+          gh release create "$TAG" ofrp-assets.tar.xz --target "${{ github.sha }}" --title "OFRP assets $TAG" --notes "5.15 modules, base dtb and M5A dtbo for the recovery tree"
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^ofrp-assets-' | sort -t- -k3 -nr | tail -n +3 | while read -r old; do gh release delete "$old" --cleanup-tag --yes; done
