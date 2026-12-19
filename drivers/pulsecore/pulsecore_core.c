@@ -1181,6 +1181,8 @@ static void __init pc_detect_hw_profile(void)
 		pc_hw.panel_refresh_hz = 90;
 		break;
 	case PC_DEV_M5A:
+		pc_hw.panel_refresh_hz = 90;
+		break;
 	default:
 		pc_hw.panel_refresh_hz = 60;
 		break;
