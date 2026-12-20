@@ -1312,30 +1312,6 @@ static int aw32257_charger_start_charge(struct aw32257_device *info)
 	return ret;
 }
 
-static int aw32257_set_bypass_charging(void *data, bool enable)
-{
-	struct aw32257_device *info = data;
-
-	mutex_lock(&info->lock);
-	info->bypass_charging = enable;
-	if (info->limit > 0) {
-		if (enable) {
-			aw32257_exec_command(info, AW32257_TIMER_RESET);
-			aw32257_exec_command(info, AW32257_HIGH_IMPEDANCE_DISABLE);
-			aw32257_exec_command(info, AW32257_CHARGER_DISABLE);
-			mod_delayed_work(system_wq, &info->wdt_work,
-					 msecs_to_jiffies(AW32257_TIMER_TIMEOUT * 1000));
-		} else if (info->charging) {
-			aw32257_charger_start_charge(info);
-		}
-	}
-	mutex_unlock(&info->lock);
-
-	if (info->charger)
-		power_supply_changed(info->charger);
-	return 0;
-}
-
 static void aw32257_charger_stop_charge(struct aw32257_device *info)
 {
 	int ret;
@@ -2314,7 +2290,6 @@ static int aw32257_probe(struct i2c_client *client,
 	aw32257_set_termination_current(bq, bq->init_data.termination_current);
 
 	aw32257_charger_detect_status(bq);
-	pulsecore_register_bypass_charging_cb(aw32257_set_bypass_charging, bq);
 
 	dev_info(dev, "driver registered suc\n");
 	return 0;
@@ -2332,7 +2307,6 @@ static int aw32257_remove(struct i2c_client *client)
 {
 	struct aw32257_device *bq = i2c_get_clientdata(client);
 
-	pulsecore_unregister_bypass_charging_cb(bq);
 	if (bq->usb_notify.notifier_call)
 		usb_unregister_notifier(bq->usb_phy, &bq->usb_notify);
 

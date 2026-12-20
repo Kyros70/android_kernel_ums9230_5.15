@@ -998,15 +998,6 @@ int power_supply_set_property(struct power_supply *psy,
 	if (atomic_read(&psy->use_cnt) <= 0 || !psy->desc->set_property)
 		return -ENODEV;
 
-#ifdef CONFIG_PULSECORE_THERMFLOW
-	{
-		union power_supply_propval tf_val;
-
-		if (pulsecore_thermflow_filter_prop(psy, psp, val, &tf_val) > 0)
-			return psy->desc->set_property(psy, psp, &tf_val);
-	}
-#endif
-
 	return psy->desc->set_property(psy, psp, val);
 }
 EXPORT_SYMBOL_GPL(power_supply_set_property);

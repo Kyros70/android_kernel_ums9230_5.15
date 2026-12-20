@@ -5,20 +5,12 @@ menuconfig PULSECORE
 	bool "PulseCore Android QoL & Stability Engine"
 	default n
 	help
-	  Closed-loop kernel QoL subsystems for Android: thermal-aware charging
-	  (ThermFlow), MGLRU/OOM tuning (MemPulse), PSI/CFS aid (MemSched),
+	  Closed-loop kernel QoL subsystems for Android: MGLRU/OOM tuning (MemPulse), PSI/CFS aid (MemSched),
 	  touch + app-launch boosts (FramePulse/LaunchPulse), foreground
 	  readahead (IOFlow), sync Binder IPC acceleration (BinderPulse), and
 	  self-healing stability supervision (PulseGuard).
 
 if PULSECORE
-
-config PULSECORE_THERMFLOW
-	bool "ThermFlow: thermal-aware charging & bypass"
-	default y
-	help
-	  Lock-free thermal current ramp, hardware charge-bypass, thermal
-	  headroom reporting, peak temp tracking, and SOC cap with hysteresis.
 
 config PULSECORE_MEMPULSE
 	bool "MemPulse: MGLRU/ZRAM/OOM memory tuning"

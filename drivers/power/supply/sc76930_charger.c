@@ -328,23 +328,6 @@ static void sc76930_wdt_work(struct work_struct *work)
 	mutex_unlock(&info->lock);
 }
 
-static int sc76930_set_bypass_charging(void *data, bool enable)
-{
-	struct sc76930_charger_info *info = data;
-	bool present;
-
-	mutex_lock(&info->lock);
-	info->bypass_charging = enable;
-	present = info->usb_phy && (info->usb_phy->chg_state == USB_CHARGER_PRESENT);
-	if (present && !info->otg_enabled)
-		sc76930_set_charging(info, true);
-	mutex_unlock(&info->lock);
-
-	if (info->psy_usb)
-		power_supply_changed(info->psy_usb);
-	return 0;
-}
-
 static void sc76930_otg_work(struct work_struct *work)
 {
 	struct sc76930_charger_info *info =
@@ -709,7 +692,6 @@ static int sc76930_charger_probe(struct i2c_client *client,
 		schedule_work(&info->work);
 	}
 
-	pulsecore_register_bypass_charging_cb(sc76930_set_bypass_charging, info);
 
 	return 0;
 }
@@ -718,7 +700,6 @@ static int sc76930_charger_remove(struct i2c_client *client)
 {
 	struct sc76930_charger_info *info = i2c_get_clientdata(client);
 
-	pulsecore_unregister_bypass_charging_cb(info);
 	if (info->usb_phy)
 		usb_unregister_notifier(info->usb_phy, &info->usb_notify);
 	cancel_work_sync(&info->work);
