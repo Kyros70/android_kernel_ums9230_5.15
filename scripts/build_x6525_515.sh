@@ -3549,7 +3549,7 @@ static u32 mali_get_effective_max_khz(void)
 \t\teff = 850000;
 #ifdef CONFIG_PULSECORE
 \t{
-\t\tint temp_mc = pulsecore_thermflow_gpu_temp_mc();
+\t\tint temp_mc = pulsecore_gpu_temp_mc();
 
 \t\tif (!gpu_oc_thermal_capped && temp_mc >= 82000)
 \t\t\tgpu_oc_thermal_capped = true;

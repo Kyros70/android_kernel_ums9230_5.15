@@ -197,6 +197,13 @@ static inline void pulsecore_pulsegpu_unregister_ddr_ops(void) { }
 /* ---- Thermal headroom (fixed full headroom, kernel thermal framework handles protection) ---- */
 static inline unsigned int pulsecore_thermflow_headroom(void) { return 1024; }
 
+/* GPU die temperature in millicelsius (0 when unknown), used by the Mali GPU OC thermal guard */
+#ifdef CONFIG_PULSECORE
+int pulsecore_gpu_temp_mc(void);
+#else
+static inline int pulsecore_gpu_temp_mc(void) { return 0; }
+#endif
+
 /* ---- MemPulse (MGLRU / vmscan / OOM / CompactGuard / SwapFlow / SlabShield) ---- */
 #ifdef CONFIG_PULSECORE_MEMPULSE
 int pulsecore_mempulse_effective_swappiness(int base);

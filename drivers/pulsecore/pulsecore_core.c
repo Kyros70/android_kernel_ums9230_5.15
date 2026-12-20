@@ -10,6 +10,7 @@
  */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
+#include <linux/thermal.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/jiffies.h>
@@ -634,6 +635,40 @@ static ssize_t enabled_store(struct kobject *kobj, struct kobj_attribute *a,
 		pc_game_force_exit(true);
 	return count;
 }
+
+#ifdef CONFIG_THERMAL
+int pulsecore_gpu_temp_mc(void)
+{
+	static struct thermal_zone_device *gpu_tz;
+	static unsigned long last_jiffies;
+	static int cached_mc;
+	struct thermal_zone_device *tz = READ_ONCE(gpu_tz);
+	int temp;
+
+	if (time_before(jiffies, READ_ONCE(last_jiffies) + HZ / 2))
+		return READ_ONCE(cached_mc);
+
+	if (!tz) {
+		tz = thermal_zone_get_zone_by_name("gpu-thmzone");
+		if (IS_ERR(tz))
+			return 0;
+		WRITE_ONCE(gpu_tz, tz);
+	}
+
+	if (thermal_zone_get_temp(tz, &temp))
+		return READ_ONCE(cached_mc);
+
+	WRITE_ONCE(cached_mc, temp);
+	WRITE_ONCE(last_jiffies, jiffies);
+	return temp;
+}
+#else
+int pulsecore_gpu_temp_mc(void)
+{
+	return 0;
+}
+#endif
+EXPORT_SYMBOL_GPL(pulsecore_gpu_temp_mc);
 
 static ssize_t profile_show(struct kobject *kobj, struct kobj_attribute *a,
 			    char *buf)
