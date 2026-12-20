@@ -3126,6 +3126,13 @@ if [ -f "$WLAN_COMBO_KBUILD" ]; then
   sed -i 's/^CONFIG_SPRD_PAMWIFI := y/CONFIG_SPRD_PAMWIFI := n/' "$WLAN_COMBO_KBUILD"
 fi
 
+# 4e-3) Zero-padded INI buffer: the Wi-Fi INI parser reads past the end of the vmalloc buffer
+for f in "$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/sc2355/hw_param.c" "$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/sc2355/hw_sipc_param.c"; do
+  if [ -f "$f" ]; then
+    sed -i 's/buffer = vmalloc(fw->size);/buffer = vzalloc(fw->size + 16);/' "$f"
+  fi
+done
+
 # 4f) Fix Realme hardcoded Wi-Fi INI fallbacks (_hulk.ini / _latte_CD.ini -> wifi_board_config.ini)
 # X6525 ships /odm/firmware/wifi_board_config.ini; without this sc2355 triggers
 # WCN BASE error: fw assert:[CMD] CMD_DOWNLOAD_INI, [REASON] LOAD_INI_DATA_FAILED.
