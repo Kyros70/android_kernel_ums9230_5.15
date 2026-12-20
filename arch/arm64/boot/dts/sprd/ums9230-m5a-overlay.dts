@@ -198,6 +198,7 @@
 	sprd,input-voltage-microvolt = <5000000>;
 	sprd,pd-fixed-max-microwatt = <18000000>;
 	sprd,support-sfcp;
+	sprd,support-pd-pps;
 	phys = <&hsphy>;
 };
 
@@ -212,7 +213,7 @@
 		power-role = "dual";
 		try-power-role = "sink";
 		source-pdos = <0x04019028>;
-		sink-pdos = <0x0401912c>;
+		sink-pdos = <0x0401912c 0xc0dc213c>;
 		op-sink-microwatt = <10000000>;
 	};
 };
@@ -345,6 +346,7 @@
 	cm-wireless-fast-charge-voltage-drop = <1000000>;
 	sprd,support-fchg;
 	sprd,support-sfcp;
+	sprd,support-pd-pps;
 	sprd,pd-fixed-max-microwatt = <18000000>;
 	cm-cap-remap-table = <0 1 4>, <2 20 2>, <98 99 2>, <99 100 2>;
 	monitored-battery = <&bat>;
