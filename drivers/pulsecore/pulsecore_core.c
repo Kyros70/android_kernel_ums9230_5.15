@@ -119,11 +119,6 @@ bool pc_is_low_ram(void)
 }
 
 /* Hardware Bypass Charging (Charge Separation) state */
-static DEFINE_MUTEX(pc_bypass_lock);
-static atomic_t pc_bypass_charging = ATOMIC_INIT(0);
-static atomic_t pc_bypass_want = ATOMIC_INIT(0);
-static pulsecore_bypass_cb_t pc_bypass_cb;
-static void *pc_bypass_data;
 
 /* Mali GPU OC runtime cap & fallback bridge state */
 static DEFINE_MUTEX(pc_gpu_oc_lock);
@@ -136,11 +131,6 @@ static bool pc_gpu_oc_user_set;
 
 const struct pc_profile_data pc_profiles[PC_PROFILE_MAX] = {
 	[PC_PROFILE_BATTERY] = {
-		.tf_max_current_ua	= 1500000,
-		.tf_throttle_current_ua	= 850000,
-		.tf_bypass_current_ua	= 1500000,
-		.tf_charge_cap		= true,
-		.tf_hw_bypass		= false,
 		.mp_swappiness_bias	= -20,
 		.mp_mglru_min_ttl_ms	= 0,
 		.mp_touch_ttl_boost_ms	= 0,
@@ -182,11 +172,6 @@ const struct pc_profile_data pc_profiles[PC_PROFILE_MAX] = {
 		},
 	},
 	[PC_PROFILE_BALANCED] = {
-		.tf_max_current_ua	= 2000000,
-		.tf_throttle_current_ua	= 1100000,
-		.tf_bypass_current_ua	= 2000000,
-		.tf_charge_cap		= false,
-		.tf_hw_bypass		= false,
 		.mp_swappiness_bias	= 0,
 		.mp_mglru_min_ttl_ms	= 0,
 		.mp_touch_ttl_boost_ms	= 400,
@@ -228,11 +213,6 @@ const struct pc_profile_data pc_profiles[PC_PROFILE_MAX] = {
 		},
 	},
 	[PC_PROFILE_GAMING] = {
-		.tf_max_current_ua	= 1800000,
-		.tf_throttle_current_ua	= 900000,
-		.tf_bypass_current_ua	= 2000000,
-		.tf_charge_cap		= true,
-		.tf_hw_bypass		= true,
 		.mp_swappiness_bias	= -20,
 		.mp_mglru_min_ttl_ms	= 0,
 		.mp_touch_ttl_boost_ms	= 400,
@@ -274,11 +254,6 @@ const struct pc_profile_data pc_profiles[PC_PROFILE_MAX] = {
 		},
 	},
 	[PC_PROFILE_PERFORMANCE] = {
-		.tf_max_current_ua	= 1800000,
-		.tf_throttle_current_ua	= 900000,
-		.tf_bypass_current_ua	= 2000000,
-		.tf_charge_cap		= true,
-		.tf_hw_bypass		= true,
 		.mp_swappiness_bias	= -25,
 		.mp_mglru_min_ttl_ms	= 0,
 		.mp_touch_ttl_boost_ms	= 400,
@@ -323,13 +298,12 @@ const struct pc_profile_data pc_profiles[PC_PROFILE_MAX] = {
 
 static const char * const pc_profile_names[PC_PROFILE_MAX] = {
 	[PC_PROFILE_BATTERY]		= "battery",
-	[PC_PROFILE_BALANCED]		= "balanced",
+	[PC_PROFILE_BALANCED]		= "normal",
 	[PC_PROFILE_GAMING]		= "gaming",
 	[PC_PROFILE_PERFORMANCE]	= "performance",
 };
 
 struct pc_subsys_node pc_subsystems[PC_SUBSYS_MAX] = {
-	[PC_SUBSYS_THERMFLOW]	= { .name = "thermflow" },
 	[PC_SUBSYS_MEMPULSE]	= { .name = "mempulse" },
 	[PC_SUBSYS_MEMSCHED]	= { .name = "sched" },
 	[PC_SUBSYS_FRAMEPULSE]	= { .name = "framepulse" },
@@ -442,7 +416,6 @@ void pulsecore_set_screen_state(bool on)
 		pc_game_force_exit(true);
 
 	pulsecore_framepulse_on_screen_state(on);
-	pulsecore_thermflow_on_screen_state(on);
 	atomic_notifier_call_chain(&pc_screen_notifier_list,
 				   on ? 1UL : 0UL, NULL);
 }
@@ -564,73 +537,6 @@ void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 }
 EXPORT_SYMBOL_GPL(pulsecore_game_note_sample);
 
-static void pc_bypass_work_fn(struct work_struct *work)
-{
-	int want, cur, ret = 0;
-
-	mutex_lock(&pc_bypass_lock);
-	want = atomic_read(&pc_bypass_want);
-	cur = atomic_read(&pc_bypass_charging);
-	if (want != cur) {
-		if (pc_bypass_cb) {
-			atomic_set(&pc_bypass_charging, want);
-			ret = pc_bypass_cb(pc_bypass_data, want != 0);
-			if (ret) {
-				atomic_set(&pc_bypass_charging, cur);
-				pr_warn_ratelimited("hw bypass sync(%d) failed: %d\n",
-						    want, ret);
-			}
-		} else {
-			atomic_set(&pc_bypass_charging, want);
-		}
-	}
-	mutex_unlock(&pc_bypass_lock);
-}
-static DECLARE_WORK(pc_bypass_work, pc_bypass_work_fn);
-
-void pulsecore_hw_bypass_sync(bool enable)
-{
-	int want = enable ? 1 : 0;
-
-	if (atomic_xchg(&pc_bypass_want, want) == want &&
-	    atomic_read(&pc_bypass_charging) == want)
-		return;
-
-	queue_work(system_power_efficient_wq, &pc_bypass_work);
-}
-
-int pulsecore_register_bypass_charging_cb(pulsecore_bypass_cb_t cb, void *data)
-{
-	int ret = 0;
-
-	if (!cb)
-		return -EINVAL;
-	mutex_lock(&pc_bypass_lock);
-	pc_bypass_cb = cb;
-	pc_bypass_data = data;
-	if (atomic_read(&pc_bypass_want)) {
-		atomic_set(&pc_bypass_charging, 1);
-		ret = cb(data, true);
-		if (ret)
-			atomic_set(&pc_bypass_charging, 0);
-	}
-	mutex_unlock(&pc_bypass_lock);
-
-	return ret;
-}
-EXPORT_SYMBOL_GPL(pulsecore_register_bypass_charging_cb);
-
-void pulsecore_unregister_bypass_charging_cb(void *data)
-{
-	mutex_lock(&pc_bypass_lock);
-	if (pc_bypass_data == data) {
-		pc_bypass_cb = NULL;
-		pc_bypass_data = NULL;
-	}
-	mutex_unlock(&pc_bypass_lock);
-}
-EXPORT_SYMBOL_GPL(pulsecore_unregister_bypass_charging_cb);
-
 int pulsecore_register_gpu_oc_cap_cb(int (*set_cb)(u32 khz, void *data),
 				     u32 (*get_cb)(void *data),
 				     int (*fb_cb)(void *data),
@@ -734,28 +640,6 @@ static ssize_t enabled_store(struct kobject *kobj, struct kobj_attribute *a,
 	return count;
 }
 
-static int pc_set_bypass_charging_sync(bool val)
-{
-	int prev, ret = 0;
-
-	mutex_lock(&pc_bypass_lock);
-	prev = atomic_read(&pc_bypass_charging);
-	atomic_set(&pc_bypass_want, val ? 1 : 0);
-	atomic_set(&pc_bypass_charging, val ? 1 : 0);
-	if (pc_bypass_cb) {
-		ret = pc_bypass_cb(pc_bypass_data, val);
-		if (ret) {
-			atomic_set(&pc_bypass_charging, prev);
-			atomic_set(&pc_bypass_want, prev);
-		}
-	}
-	mutex_unlock(&pc_bypass_lock);
-
-	if (!ret)
-		pulsecore_thermflow_set_external_bypass(val);
-	return ret;
-}
-
 static ssize_t profile_show(struct kobject *kobj, struct kobj_attribute *a,
 			    char *buf)
 {
@@ -777,20 +661,16 @@ static ssize_t profile_store(struct kobject *kobj, struct kobj_attribute *a,
 		}
 	}
 
-	/* Backwards-compatible v1.x profile write aliases. */
+	if (target == PC_PROFILE_BATTERY || target == PC_PROFILE_GAMING)
+		target = -1;
+
 	if (target < 0) {
 		if (len == 6 && !strncmp(buf, "smooth", 6)) {
 			target = PC_PROFILE_BALANCED;
 		} else if (len == 5 && !strncmp(buf, "ultra", 5)) {
 			target = PC_PROFILE_PERFORMANCE;
-		} else if (len == 6 && !strncmp(buf, "bypass", 6)) {
-			int ret = pc_set_bypass_charging_sync(true);
-
-			if (ret)
-				return ret;
-			pr_info("profile alias 'bypass': enabled standalone bypass_charging (profile=%s)\n",
-				pulsecore_profile_name(pulsecore_profile()));
-			return count;
+		} else if (len == 8 && !strncmp(buf, "balanced", 8)) {
+			target = PC_PROFILE_BALANCED;
 		} else {
 			return -EINVAL;
 		}
@@ -809,12 +689,11 @@ static ssize_t profile_store(struct kobject *kobj, struct kobj_attribute *a,
 static ssize_t available_profiles_show(struct kobject *k,
 				       struct kobj_attribute *a, char *buf)
 {
-	int i;
 	ssize_t len = 0;
 
-	for (i = 0; i < PC_PROFILE_MAX; i++)
-		len += scnprintf(buf + len, PAGE_SIZE - len, "%s%s",
-				 i ? " " : "", pc_profile_names[i]);
+	len += scnprintf(buf + len, PAGE_SIZE - len, "%s %s",
+			 pc_profile_names[PC_PROFILE_BALANCED],
+			 pc_profile_names[PC_PROFILE_PERFORMANCE]);
 	len += scnprintf(buf + len, PAGE_SIZE - len, "\n");
 	return len;
 }
@@ -883,30 +762,6 @@ static ssize_t gpu_oc_fallback_show(struct kobject *kobj,
 	return scnprintf(buf, PAGE_SIZE, "%d\n", fb);
 }
 
-static ssize_t bypass_charging_show(struct kobject *kobj,
-				    struct kobj_attribute *a, char *buf)
-{
-	return scnprintf(buf, PAGE_SIZE, "%d\n",
-			 atomic_read(&pc_bypass_charging) ? 1 : 0);
-}
-
-static ssize_t bypass_charging_store(struct kobject *kobj,
-				     struct kobj_attribute *a,
-				     const char *buf, size_t count)
-{
-	bool val;
-	int ret;
-
-	if (kstrtobool(buf, &val))
-		return -EINVAL;
-
-	ret = pc_set_bypass_charging_sync(val);
-	if (ret)
-		return ret;
-	pr_info("hardware bypass_charging set to %d\n", val ? 1 : 0);
-	return count;
-}
-
 static ssize_t screen_on_show(struct kobject *kobj, struct kobj_attribute *a,
 			      char *buf)
 {
@@ -945,19 +800,13 @@ static ssize_t game_active_show(struct kobject *kobj, struct kobj_attribute *a,
 static ssize_t status_show(struct kobject *kobj, struct kobj_attribute *a,
 			   char *buf)
 {
-	int hw_bypass = atomic_read(&pc_bypass_charging) ? 1 : 0;
-
 	return scnprintf(buf, PAGE_SIZE,
-			"enabled=%d profile=%s version=%s bypass_charging=%d screen_on=%d game_active=%d gpu_temp_mc=%d hw_bypass=%d subsys=%d%d%d%d%d%d%d\n",
+			"enabled=%d profile=%s version=%s screen_on=%d game_active=%d subsys=%d%d%d%d%d%d\n",
 			pc_running() ? 1 : 0,
 			pulsecore_profile_name(pulsecore_profile()),
 			PULSECORE_VERSION,
-			hw_bypass,
 			pulsecore_screen_is_on() ? 1 : 0,
 			pulsecore_game_is_active() ? 1 : 0,
-			pulsecore_thermflow_gpu_temp_mc(),
-			hw_bypass,
-			pc_subsystems[PC_SUBSYS_THERMFLOW].registered ? 1 : 0,
 			pc_subsystems[PC_SUBSYS_MEMPULSE].registered ? 1 : 0,
 			pc_subsystems[PC_SUBSYS_MEMSCHED].registered ? 1 : 0,
 			pc_subsystems[PC_SUBSYS_FRAMEPULSE].registered ? 1 : 0,
@@ -972,7 +821,7 @@ static ssize_t telemetry_show(struct kobject *kobj, struct kobj_attribute *a,
 	ssize_t len = 0;
 
 	len += scnprintf(buf + len, PAGE_SIZE - len,
-			 "version=%s\nenabled=%d\nprofile=%s\nhw_ram_mb=%lu\nhw_ram_tier=%s\nhw_storage=%s\nhw_device=%s\nhw_panel_hz=%u\nscreen_on=%d\nauto_game_mode=%d\ngame_active=%d\nhw_bypass=%d\n",
+			 "version=%s\nenabled=%d\nprofile=%s\nhw_ram_mb=%lu\nhw_ram_tier=%s\nhw_storage=%s\nhw_device=%s\nhw_panel_hz=%u\nscreen_on=%d\nauto_game_mode=%d\ngame_active=%d\n",
 			 PULSECORE_VERSION,
 			 pc_running() ? 1 : 0,
 			 pulsecore_profile_name(pulsecore_profile()),
@@ -983,9 +832,7 @@ static ssize_t telemetry_show(struct kobject *kobj, struct kobj_attribute *a,
 			 pc_hw.panel_refresh_hz,
 			 pulsecore_screen_is_on() ? 1 : 0,
 			 atomic_read(&pc_auto_game_mode) ? 1 : 0,
-			 pulsecore_game_is_active() ? 1 : 0,
-			 atomic_read(&pc_bypass_charging) ? 1 : 0);
-	len += tf_telemetry_snprint(buf + len, PAGE_SIZE - len);
+			 pulsecore_game_is_active() ? 1 : 0);
 	len += mp_telemetry_snprint(buf + len, PAGE_SIZE - len);
 	len += ms_telemetry_snprint(buf + len, PAGE_SIZE - len);
 	len += fp_telemetry_snprint(buf + len, PAGE_SIZE - len);
@@ -1007,8 +854,6 @@ static struct kobj_attribute pc_attr_hw_profile = __ATTR_RO(hw_profile);
 static struct kobj_attribute pc_attr_gpu_oc_max = __ATTR(gpu_oc_max_khz, 0644,
 			gpu_oc_max_khz_show, gpu_oc_max_khz_store);
 static struct kobj_attribute pc_attr_gpu_oc_fb = __ATTR_RO(gpu_oc_fallback);
-static struct kobj_attribute pc_attr_bypass_chg = __ATTR(bypass_charging, 0644,
-			bypass_charging_show, bypass_charging_store);
 static struct kobj_attribute pc_attr_screen_on = __ATTR_RO(screen_on);
 static struct kobj_attribute pc_attr_auto_game = __ATTR(auto_game_mode, 0644,
 			auto_game_mode_show, auto_game_mode_store);
@@ -1024,7 +869,6 @@ static struct attribute *pc_root_attrs[] = {
 	&pc_attr_hw_profile.attr,
 	&pc_attr_gpu_oc_max.attr,
 	&pc_attr_gpu_oc_fb.attr,
-	&pc_attr_bypass_chg.attr,
 	&pc_attr_screen_on.attr,
 	&pc_attr_auto_game.attr,
 	&pc_attr_game_active.attr,
@@ -1210,10 +1054,6 @@ static int __init pulsecore_core_init(void)
 		goto err_root;
 	}
 
-	ret = thermflow_init();
-	if (ret)
-		goto err_tf;
-
 	ret = mempulse_init();
 	if (ret)
 		goto err_mp;
@@ -1264,8 +1104,6 @@ err_fp:
 err_ms:
 	mempulse_exit();
 err_mp:
-	thermflow_exit();
-err_tf:
 	sysfs_remove_groups(pc_root_kobj, pc_root_groups);
 err_root:
 	kobject_put(pc_root_kobj);
@@ -1291,8 +1129,6 @@ static void __exit pulsecore_core_exit(void)
 	framepulse_exit();
 	memsched_exit();
 	mempulse_exit();
-	thermflow_exit();
-	flush_work(&pc_bypass_work);
 	if (pc_root_kobj) {
 		sysfs_remove_groups(pc_root_kobj, pc_root_groups);
 		kobject_put(pc_root_kobj);
