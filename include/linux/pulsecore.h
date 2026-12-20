@@ -55,8 +55,7 @@ struct pulsecore_gpu_params {
 };
 
 enum pulsecore_subsys {
-	PC_SUBSYS_THERMFLOW = 0,
-	PC_SUBSYS_MEMPULSE,
+	PC_SUBSYS_MEMPULSE = 0,
 	PC_SUBSYS_MEMSCHED,
 	PC_SUBSYS_FRAMEPULSE,
 	PC_SUBSYS_IOFLOW,
@@ -86,11 +85,6 @@ bool pulsecore_game_is_active(void);
 void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 				unsigned int feas_pressure,
 				bool has_3d_thread);
-
-/* Hardware Bypass Charging (Charge Separation) charger hook */
-typedef int (*pulsecore_bypass_cb_t)(void *data, bool enable);
-int pulsecore_register_bypass_charging_cb(pulsecore_bypass_cb_t cb, void *data);
-void pulsecore_unregister_bypass_charging_cb(void *data);
 
 /* Mali GPU OC runtime cap & fallback callback bridge */
 int pulsecore_register_gpu_oc_cap_cb(int (*set_cb)(u32 khz, void *data),
@@ -153,12 +147,6 @@ static inline bool pulsecore_game_is_active(void) { return false; }
 static inline void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 					      unsigned int feas_pressure,
 					      bool has_3d_thread) { }
-typedef int (*pulsecore_bypass_cb_t)(void *data, bool enable);
-static inline int pulsecore_register_bypass_charging_cb(pulsecore_bypass_cb_t cb, void *data)
-{
-	return 0;
-}
-static inline void pulsecore_unregister_bypass_charging_cb(void *data) { }
 static inline int
 pulsecore_register_gpu_oc_cap_cb(int (*set_cb)(u32 khz, void *data),
 				 u32 (*get_cb)(void *data),
@@ -206,26 +194,8 @@ pulsecore_pulsegpu_register_ddr_ops(pulsecore_ddr_scene_fn req_fn,
 static inline void pulsecore_pulsegpu_unregister_ddr_ops(void) { }
 #endif
 
-/* ---- ThermFlow (power_supply hook + DualTherm battery/SoC headroom) ---- */
-#ifdef CONFIG_PULSECORE_THERMFLOW
-int pulsecore_thermflow_filter_prop(struct power_supply *psy,
-				    int psp,
-				    const union power_supply_propval *val,
-				    union power_supply_propval *out_val);
-unsigned int pulsecore_thermflow_headroom(void);
-int pulsecore_thermflow_gpu_temp_mc(void);
-#else
-static inline int
-pulsecore_thermflow_filter_prop(struct power_supply *psy,
-				int psp,
-				const union power_supply_propval *val,
-				union power_supply_propval *out_val)
-{
-	return 0;
-}
+/* ---- Thermal headroom (fixed full headroom, kernel thermal framework handles protection) ---- */
 static inline unsigned int pulsecore_thermflow_headroom(void) { return 1024; }
-static inline int pulsecore_thermflow_gpu_temp_mc(void) { return 0; }
-#endif
 
 /* ---- MemPulse (MGLRU / vmscan / OOM / CompactGuard / SwapFlow / SlabShield) ---- */
 #ifdef CONFIG_PULSECORE_MEMPULSE

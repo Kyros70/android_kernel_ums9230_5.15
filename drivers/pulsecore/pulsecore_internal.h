@@ -60,11 +60,6 @@ struct pc_hw_profile {
 
 struct pc_profile_data {
 	/* ThermFlow */
-	unsigned int tf_max_current_ua;
-	unsigned int tf_throttle_current_ua;
-	unsigned int tf_bypass_current_ua;
-	bool tf_charge_cap;
-	bool tf_hw_bypass;
 	/* MemPulse */
 	int mp_swappiness_bias;
 	unsigned int mp_mglru_min_ttl_ms;
@@ -120,22 +115,6 @@ const char *pc_ram_tier_name(enum pc_ram_tier tier);
 const char *pc_device_name(enum pc_device_id dev);
 bool pc_is_low_ram(void);
 void pc_static_kobj_release(struct kobject *kobj);
-void pulsecore_hw_bypass_sync(bool enable);
-
-#ifdef CONFIG_PULSECORE_THERMFLOW
-int __init thermflow_init(void);
-void thermflow_exit(void);
-int tf_telemetry_snprint(char *buf, size_t size);
-void pulsecore_thermflow_set_external_bypass(bool enable);
-void pulsecore_thermflow_on_screen_state(bool on);
-#else
-static inline int __init thermflow_init(void) { return 0; }
-static inline void thermflow_exit(void) { }
-static inline int tf_telemetry_snprint(char *buf, size_t size) { return 0; }
-static inline void pulsecore_thermflow_set_external_bypass(bool enable) { }
-static inline void pulsecore_thermflow_on_screen_state(bool on) { }
-#endif
-
 #ifdef CONFIG_PULSECORE_MEMPULSE
 int __init mempulse_init(void);
 void mempulse_exit(void);
