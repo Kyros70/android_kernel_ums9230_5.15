@@ -92,11 +92,10 @@ specs = [
 if mods_total:
     specs.append(("Modules", f"{mods_total} ({mods_boot} boot / {mods_dlkm} dlkm)"))
 specs += [("Built", built), ("Size", size_text), ("SHA-256", sha_text)]
-width = max(len(k) for k, _ in specs)
-spec_block = "\n".join(f"{k.ljust(width)}  {v}" for k, v in specs)
+spec_block = "\n".join(f"<b>{esc(k)}</b>  {esc(v)}" for k, v in specs)
 
 title = f"<b>KyroKernel</b>{(' ' + esc(version)) if version else ''}  |  Build #{esc(run_number)}"
-sub = "<i>UMS9230  |  Linux 5.15 GKI  |  FreeYond M5A, X6525, X6528</i>"
+sub = "<i>UMS9230  |  FreeYond M5A, X6525, X6528</i>"
 links = (
     f"<a href=\"{release_url}\">Release</a>  |  "
     f"<a href=\"{commit_url}\">Commit</a>  |  "
@@ -106,7 +105,7 @@ tags = f"#KyroKernel #UMS9230 #ci_{esc(run_number)}"
 
 
 def build(change_lines):
-    parts = [title, sub, "", f"<pre>{esc(spec_block)}</pre>"]
+    parts = [title, sub, "", f"<blockquote>{spec_block}</blockquote>"]
     if change_lines:
         parts += ["", "<b>Changes</b>", "<blockquote>" + "\n".join(change_lines) + "</blockquote>"]
     parts += ["", links, tags]
