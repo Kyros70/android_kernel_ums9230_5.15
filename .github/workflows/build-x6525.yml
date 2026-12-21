@@ -241,7 +241,7 @@ jobs:
           RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/kyrokernel-${{ github.run_number }}
         run: |
           export ZIP_PATH="$(ls dist/anykernel3/*.zip | head -n 1)"
-          python3 .github/scripts/telegram_upload.py
+          python3 common/.github/scripts/telegram_upload.py
 
       - name: Keep the latest 3 releases
         if: ${{ success() && inputs.dtbo_only != true }}
