@@ -270,6 +270,15 @@ int LZ4_compress_destSize(const char *source, char *dest, int *sourceSizePtr,
  */
 int LZ4_decompress_fast(const char *source, char *dest, int originalSize);
 
+#if defined(CONFIG_ARM64) && defined(CONFIG_KERNEL_MODE_NEON)
+ssize_t LZ4_arm64_decompress_safe(const void *source, void *dest,
+				  size_t inputSize, size_t outputSize,
+				  bool dip);
+ssize_t LZ4_arm64_decompress_safe_partial(const void *source, void *dest,
+					  size_t inputSize, size_t outputSize,
+					  bool dip);
+#endif
+
 /**
  * LZ4_decompress_safe() - Decompression protected against buffer overflow
  * @source: source address of the compressed data
