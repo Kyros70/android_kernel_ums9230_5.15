@@ -38,6 +38,9 @@ jobs:
   build:
     runs-on: namespace-profile-kyros
     timeout-minutes: 90
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
 
     steps:
       - name: Free runner disk space
@@ -225,6 +228,20 @@ jobs:
           files: |
             dist/anykernel3/*.zip
             x6525-5.15-artifacts-${{ github.run_number }}.tar.xz
+
+      - name: Post to Telegram
+        if: ${{ success() && inputs.dtbo_only != true && env.BOT_TOKEN != '' && env.CHAT_ID != '' }}
+        continue-on-error: true
+        env:
+          TOPIC_ID: ${{ secrets.TOPIC_ID }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/kyrokernel-${{ github.run_number }}
+        run: |
+          export ZIP_PATH="$(ls dist/anykernel3/*.zip | head -n 1)"
+          python3 .github/scripts/telegram_upload.py
 
       - name: Keep the latest 3 releases
         if: ${{ success() && inputs.dtbo_only != true }}
