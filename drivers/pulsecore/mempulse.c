@@ -253,6 +253,9 @@ int pulsecore_mempulse_effective_swappiness(int base)
 	if (!pc_running() || !atomic_read(&mp_enabled))
 		return base;
 
+	if (tier == PC_RAM_8GB)
+		return 0;
+
 	sw = base + READ_ONCE(swappiness_bias);
 	io_pres = pulsecore_memsched_io_pressure();
 
