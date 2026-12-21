@@ -35,6 +35,7 @@
  **************************************/
 #include <linux/lz4.h>
 #include "lz4defs.h"
+#include "lz4armv8/lz4accel.h"
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -57,9 +58,11 @@
  * Note that it is important for performance that this function really get inlined,
  * in order to remove useless branches during compilation optimization.
  */
-static FORCE_INLINE int LZ4_decompress_generic(
+static FORCE_INLINE int __LZ4_decompress_generic(
 	 const char * const src,
 	 char * const dst,
+	 const BYTE *ipStart,
+	 BYTE *opStart,
 	 int srcSize,
 		/*
 		 * If endOnInput == endOnInputSize,
@@ -80,11 +83,11 @@ static FORCE_INLINE int LZ4_decompress_generic(
 	 const size_t dictSize
 	 )
 {
-	const BYTE *ip = (const BYTE *) src;
-	const BYTE * const iend = ip + srcSize;
+	const BYTE *ip = ipStart;
+	const BYTE * const iend = (const BYTE *) src + srcSize;
 
-	BYTE *op = (BYTE *) dst;
-	BYTE * const oend = op + outputSize;
+	BYTE *op = opStart;
+	BYTE * const oend = (BYTE *) dst + outputSize;
 	BYTE *cpy;
 
 	const BYTE * const dictEnd = (const BYTE *)dictStart + dictSize;
@@ -457,6 +460,25 @@ _output_error:
 	return (int) (-(((const char *)ip) - src)) - 1;
 }
 
+static FORCE_INLINE int LZ4_decompress_generic(
+	 const char * const src,
+	 char * const dst,
+	 int srcSize,
+	 int outputSize,
+	 endCondition_directive endOnInput,
+	 earlyEnd_directive partialDecoding,
+	 dict_directive dict,
+	 const BYTE * const lowPrefix,
+	 const BYTE * const dictStart,
+	 const size_t dictSize
+	 )
+{
+	return __LZ4_decompress_generic(src, dst, (const BYTE *)src,
+					(BYTE *)dst, srcSize, outputSize,
+					endOnInput, partialDecoding, dict,
+					lowPrefix, dictStart, dictSize);
+}
+
 int LZ4_decompress_safe(const char *source, char *dest,
 	int compressedSize, int maxDecompressedSize)
 {
@@ -474,6 +496,60 @@ int LZ4_decompress_safe_partial(const char *src, char *dst,
 				      endOnInputSize, partial_decode,
 				      noDict, (BYTE *)dst, NULL, 0);
 }
+
+#if defined(CONFIG_ARM64) && defined(CONFIG_KERNEL_MODE_NEON)
+ssize_t LZ4_arm64_decompress_safe_partial(const void *source, void *dest,
+					  size_t inputSize, size_t outputSize,
+					  bool dip)
+{
+	uint8_t *dstPtr = dest;
+	const uint8_t *srcPtr = source;
+	ssize_t ret;
+
+	if (outputSize > LZ4_FAST_MARGIN && inputSize > LZ4_FAST_MARGIN &&
+	    lz4_decompress_accel_enable()) {
+		ret = lz4_decompress_asm(&dstPtr, dest,
+					 (uint8_t *)dest + outputSize - LZ4_FAST_MARGIN,
+					 &srcPtr,
+					 (const uint8_t *)source + inputSize - LZ4_FAST_MARGIN,
+					 dip);
+		if (ret)
+			return -EIO;
+	}
+
+	return __LZ4_decompress_generic(source, dest, srcPtr, dstPtr,
+					(int)inputSize, (int)outputSize,
+					endOnInputSize, partial_decode,
+					noDict, (BYTE *)dest, NULL, 0);
+}
+EXPORT_SYMBOL(LZ4_arm64_decompress_safe_partial);
+
+ssize_t LZ4_arm64_decompress_safe(const void *source, void *dest,
+				  size_t inputSize, size_t outputSize,
+				  bool dip)
+{
+	uint8_t *dstPtr = dest;
+	const uint8_t *srcPtr = source;
+	ssize_t ret;
+
+	if (outputSize > LZ4_FAST_MARGIN && inputSize > LZ4_FAST_MARGIN &&
+	    lz4_decompress_accel_enable()) {
+		ret = lz4_decompress_asm(&dstPtr, dest,
+					 (uint8_t *)dest + outputSize - LZ4_FAST_MARGIN,
+					 &srcPtr,
+					 (const uint8_t *)source + inputSize - LZ4_FAST_MARGIN,
+					 dip);
+		if (ret)
+			return -EIO;
+	}
+
+	return __LZ4_decompress_generic(source, dest, srcPtr, dstPtr,
+					(int)inputSize, (int)outputSize,
+					endOnInputSize, decode_full_block,
+					noDict, (BYTE *)dest, NULL, 0);
+}
+EXPORT_SYMBOL(LZ4_arm64_decompress_safe);
+#endif
 
 int LZ4_decompress_fast(const char *source, char *dest, int originalSize)
 {
