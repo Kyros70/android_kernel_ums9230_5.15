@@ -72,6 +72,7 @@ static bool pc_game_quiet_armed;
 static unsigned long pc_game_3d_since;
 static unsigned long pc_game_feas_since;
 static unsigned long pc_game_quiet_since;
+static unsigned long pc_game_recheck_at;
 
 const struct pc_hw_profile *pc_hw_profile(void)
 {
@@ -525,6 +526,7 @@ void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 			pc_game_3d_armed = false;
 			pc_game_feas_armed = false;
 			pc_game_quiet_armed = false;
+			pc_game_recheck_at = now + msecs_to_jiffies(30 * 60 * 1000);
 			smp_wmb();
 			atomic_inc(&pc_state_prof_gen);
 			changed = true;
@@ -533,7 +535,9 @@ void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 	} else {
 		bool quiet = (gpu_load_pct < 20U && feas_pressure < 48U);
 
-		if (quiet) {
+		if (time_before(now, pc_game_recheck_at)) {
+			pc_game_quiet_armed = false;
+		} else if (quiet) {
 			if (!pc_game_quiet_armed) {
 				pc_game_quiet_since = now;
 				pc_game_quiet_armed = true;
@@ -548,6 +552,7 @@ void pulsecore_game_note_sample(unsigned int gpu_load_pct,
 			}
 		} else {
 			pc_game_quiet_armed = false;
+			pc_game_recheck_at = now + msecs_to_jiffies(30 * 60 * 1000);
 		}
 	}
 	spin_unlock_irqrestore(&pc_game_lock, flags);
