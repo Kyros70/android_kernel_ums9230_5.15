@@ -4142,7 +4142,7 @@ vb_seeds = [
     "apsys-dvfs", "sprd-gsp", "sprd-drm",
     "omnivision_tcm-modules", "novatek_nt36528_spi_ts", "focaltech_touch-modules", "chipone_icnl9916",
     "sprd_battery_info", "sc27xx_fuel_gauge", "aw32257_charger", "sc76930_charger",
-    "bq2560x-charger", "eta6937-charger", "sc27xx_fast_charger", "sprd-charger-manager",
+    "bq2560x-charger", "bq2597x-charger", "eta6937-charger", "sc27xx_fast_charger", "sprd-charger-manager",
     "zsmalloc", "zram",
 ]
 
@@ -4222,7 +4222,7 @@ charger_load = closed_subset([
     "leds-sc27xx-bltc", "ledtrig-pattern", "sc27xx_tsensor_thermal",
     "sprd_thermal", "sprd_thermal_ctl", "thermal-generic-adc",
     "sprd_cpu_cooling", "sprd_map", "trusty-tui",
-    "bq2560x-charger", "eta6937-charger", "sc27xx_fast_charger"
+    "bq2560x-charger", "bq2597x-charger", "eta6937-charger", "sc27xx_fast_charger"
 ], vd_set)
 
 cali_load = closed_subset([
