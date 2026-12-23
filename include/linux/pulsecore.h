@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
- * PulseCore - public kernel hook API (v2.0.0 — "Helix Tweaked")
+ * PulseCore - public kernel hook API (v2.0.0 — "KyroKernel")
  *
  * Seven coordinated, KMI-safe Android QoL subsystems + PulseGov CPU &
  * PulseGPU devfreq governors, with zero-overhead compile-time stubs:

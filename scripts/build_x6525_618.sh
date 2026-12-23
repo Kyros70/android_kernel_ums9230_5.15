@@ -25,8 +25,8 @@ export ARCH=arm64
 export SUBARCH=arm64
 export LLVM=1
 export LLVM_IAS=1
-export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Helix}"
-export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-Tweaked}"
+export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-Kyros70+Seuj09}"
+export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-github}"
 
 # Unisoc BSP environment variables required by in-tree DT & external Kbuilds
 # Keep BSP_KERNEL_VERSION="kernel5.15" so companion Kbuild relative paths resolve cleanly.
@@ -87,7 +87,7 @@ mkdir -p "$OUT_DIR" "$DIST_DIR"/{boot,dtb,dtbo,vendor_dlkm,modules/all,modules/v
 VER="$(awk -F'= ' '/^VERSION =/{print $2; exit}' "$KERNEL_DIR/Makefile")"
 PL="$(awk -F'= ' '/^PATCHLEVEL =/{print $2; exit}' "$KERNEL_DIR/Makefile")"
 SL="$(awk -F'= ' '/^SUBLEVEL =/{print $2; exit}' "$KERNEL_DIR/Makefile")"
-EXPECTED_KREL="${VER}.${PL}.${SL}-Helix-Tweaked"
+EXPECTED_KREL="${VER}.${PL}.${SL}-KyroKernel"
 
 # Wire built-in ReSukiSU (KernelSU) into drivers/kernelsu before config/build
 if [ -d "$KERNEL_DIR/ReSukiSU/kernel" ]; then
@@ -283,6 +283,7 @@ REQUIRED_EXT_MODULES=(
   "common/camera/flash/flash_drv"
   "common/camera/flash/aw36515"
   "common/camera/flash/ocp81375"
+  "common/camera/flash/ocp8137"
   "common/camera/sensor"
   "common/camera/core"
 )
@@ -329,6 +330,51 @@ build_ext_mod() {
     return 1
   fi
 }
+
+# 4e-2) Build sprd_wlan_combo without PAM WiFi (SIPA hotspot hardware offload), as the 5.4 driver did
+WLAN_COMBO_KBUILD="$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/Kbuild"
+if [ -f "$WLAN_COMBO_KBUILD" ]; then
+  sed -i 's/^CONFIG_SPRD_PAMWIFI := y/CONFIG_SPRD_PAMWIFI := n/' "$WLAN_COMBO_KBUILD"
+fi
+
+# 4e-3) Zero-padded INI buffer: the Wi-Fi INI parser reads past the end of the vmalloc buffer
+for f in "$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/sc2355/hw_param.c" "$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/sc2355/hw_sipc_param.c"; do
+  if [ -f "$f" ]; then
+    sed -i 's/buffer = vmalloc(fw->size);/buffer = vzalloc(fw->size + 16);/' "$f"
+  fi
+done
+
+# 4f) Fix Realme hardcoded Wi-Fi INI fallbacks (_hulk.ini / _latte_CD.ini -> wifi_board_config.ini)
+# X6525 ships /odm/firmware/wifi_board_config.ini; without this sc2355 triggers
+# WCN BASE error: fw assert:[CMD] CMD_DOWNLOAD_INI, [REASON] LOAD_INI_DATA_FAILED.
+WLAN_SC2355_DIR="$MODULES_DIR/kernel5.15/wcn/wlan/wlan_combo/sc2355"
+if [ -d "$WLAN_SC2355_DIR" ]; then
+  python3 - "$WLAN_SC2355_DIR/hw_param.c" "$WLAN_SC2355_DIR/hw_sipc_param.c" <<'PYEOF'
+import sys
+
+p1, p2 = sys.argv[1], sys.argv[2]
+
+s1 = open(p1, "r").read()
+old1 = '\t}else{\n\t\tprintk("[kernel] SYSTEM_WIFI_CONFIG_FILE");\n\t\treturn hw_param_nvm_parse(priv, SYSTEM_WIFI_CONFIG_FILE_HULK, (void *)p);\n\t}'
+new1 = '\t}else{\n\t\tprintk("[kernel] SYSTEM_WIFI_CONFIG_FILE (x6525)\\n");\n\t\treturn hw_param_nvm_parse(priv, SYSTEM_WIFI_CONFIG_FILE, (void *)p);\n\t}'
+if old1 in s1:
+    s1 = s1.replace(old1, new1, 1)
+    open(p1, "w").write(s1)
+    print("Patched sc2355/hw_param.c default fallback -> wifi_board_config.ini")
+elif "SYSTEM_WIFI_CONFIG_FILE (x6525)" not in s1:
+    raise SystemExit("ERROR: Failed to find default fallback in sc2355/hw_param.c")
+
+s2 = open(p2, "r").read()
+old2 = '\t}else {\n\t\tprintk("No project number was obtained, default parameters apply");\n\t\t\treturn wifi_nvm_parse(priv, SYSTEM_WIFI_CONFIG_FILE_LATTE_CD, (void *)p);\n\t}'
+new2 = '\t}else {\n\t\tprintk("No project number was obtained, default parameters apply (x6525)\\n");\n\t\t\treturn wifi_nvm_parse(priv, SYSTEM_WIFI_CONFIG_FILE, (void *)p);\n\t}'
+if old2 in s2:
+    s2 = s2.replace(old2, new2, 1)
+    open(p2, "w").write(s2)
+    print("Patched sc2355/hw_sipc_param.c default fallback -> wifi_board_config.ini")
+elif "default parameters apply (x6525)" not in s2:
+    raise SystemExit("ERROR: Failed to find default fallback in sc2355/hw_sipc_param.c")
+PYEOF
+fi
 
 for m in "${REQUIRED_EXT_MODULES[@]}"; do
   build_ext_mod "$m"
@@ -529,7 +575,7 @@ vb_seeds = [
     "apsys-dvfs", "sprd-gsp", "sprd-drm",
     "omnivision_tcm-modules", "novatek_nt36528_spi_ts", "focaltech_touch-modules", "chipone_icnl9916",
     "sprd_battery_info", "sc27xx_fuel_gauge", "aw32257_charger", "sc76930_charger",
-    "bq2560x-charger", "eta6937-charger", "sc27xx_fast_charger", "sprd-charger-manager",
+    "bq2560x-charger", "bq2597x-charger", "eta6937-charger", "sc27xx_fast_charger", "sprd-charger-manager",
     "zsmalloc", "zram",
 ]
 
@@ -620,7 +666,7 @@ charger_load = closed_subset([
     "leds-sc27xx-bltc", "ledtrig-pattern", "sc27xx_tsensor_thermal",
     "sprd_thermal", "sprd_soc_thm", "sprd_thermal_ctl",
     "sprd_cpu_cooling", "sprd_map", "trusty-tui",
-    "bq2560x-charger", "eta6937-charger", "sc27xx_fast_charger",
+    "bq2560x-charger", "bq2597x-charger", "eta6937-charger", "sc27xx_fast_charger",
 ], vd_set)
 
 cali_load = closed_subset([
@@ -687,7 +733,7 @@ write_depmod_meta(vd_dir, "/vendor/lib/modules", vd_set, preloaded=vb_set)
 # ==========================================================
 print("=== Running M1 Gate-2 Binary, IKCONFIG & Dependency Self-Verification ===")
 
-# 1. Kernel ARM64 magic & exact 6.18.XX-Helix-Tweaked banner
+# 1. Kernel ARM64 magic & exact 6.18.XX-KyroKernel banner
 img_bytes = open(f"{dist}/boot/Image", "rb").read()
 magic = struct.unpack("<I", img_bytes[56:60])[0]
 assert magic == 0x644d5241, f"Bad Image magic 0x{magic:08x}"
@@ -764,7 +810,6 @@ for req_off in (
     "CONFIG_WERROR",
     "CONFIG_BLK_WBT",
     "CONFIG_BLK_WBT_MQ",
-    "CONFIG_CPU_IDLE_GOV_MENU",
     "CONFIG_CFI_CLANG",
     "CONFIG_SHADOW_CALL_STACK",
     "CONFIG_BOOTPARAM_HUNG_TASK_PANIC",
@@ -894,7 +939,7 @@ m2_vd_required = (
     "unisoc_gnss_common_ctl_all.ko", "unisoc_gnss_dbg.ko", "unisoc_gnss_pmnotify_ctl.ko",
     # Camera & Flashlight (8 mods)
     "sprd_camsys_pw_domain.ko", "mmdvfs.ko", "sprd_cpp.ko",
-    "sprd_flash_drv.ko", "flash_ic_aw36515.ko", "flash_ic_ocp81375.ko",
+    "sprd_flash_drv.ko", "flash_ic_aw36515.ko", "flash_ic_ocp81375.ko", "flash_ic_ocp8137.ko",
     "sprd_sensor.ko", "sprd_camera.ko",
     # Video VPU & JPG (3 mods)
     "sprd-vsp-pw-domain.ko", "vpu.ko", "jpg.ko",
