@@ -26,10 +26,16 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: write
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-kyros
     timeout-minutes: 90
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
 
     steps:
       - name: Free runner disk space
@@ -58,10 +64,10 @@ jobs:
           path: companion
           fetch-depth: 1
 
-      - name: Checkout ReSukiSU (full git history for version detection)
+      - name: Checkout SukiSU Nova (full git history for version detection)
         uses: actions/checkout@v4
         with:
-          repository: ReSukiSU/ReSukiSU
+          repository: SukiSU-Nova/SukiSU-Nova
           ref: main
           path: common/ReSukiSU
           fetch-depth: 0
@@ -178,7 +184,7 @@ jobs:
         if: ${{ success() && inputs.dtbo_only != true }}
         uses: actions/upload-artifact@v4
         with:
-          name: Helix-Tweaked-UMS9230-6.18-m2-AK3-${{ github.run_number }}
+          name: KyroKernel-UMS9230-6.18-m2-AK3-${{ github.run_number }}
           path: dist/anykernel3/
           retention-days: 14
 
@@ -189,3 +195,40 @@ jobs:
           name: x6525-6.18-artifacts-${{ github.run_number }}
           path: dist/
           retention-days: 14
+
+      - name: Pack artifacts for release
+        if: ${{ success() && inputs.dtbo_only != true }}
+        run: |
+          XZ_OPT="-T0 -3" tar -C dist -cJf x6525-6.18-artifacts-${{ github.run_number }}.tar.xz .
+
+      - name: Release kernel and artifacts
+        if: ${{ success() && inputs.dtbo_only != true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kyrokernel618-${{ github.run_number }}
+          name: KyroKernel 6.18 ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/anykernel3/*.zip
+            x6525-6.18-artifacts-${{ github.run_number }}.tar.xz
+
+      - name: Post to Telegram
+        if: ${{ success() && inputs.dtbo_only != true && env.BOT_TOKEN != '' && env.CHAT_ID != '' }}
+        continue-on-error: true
+        env:
+          TOPIC_ID: ${{ secrets.TOPIC_ID }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/kyrokernel618-${{ github.run_number }}
+        run: |
+          export ZIP_PATH="$(ls dist/anykernel3/*.zip | head -n 1)"
+          python3 common/.github/scripts/telegram_upload.py
+
+      - name: Keep the latest 3 releases
+        if: ${{ success() && inputs.dtbo_only != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName --jq '.[].tagName' | grep '^kyrokernel618-' | sort -t- -k2 -nr | tail -n +4 | while read -r old; do gh release delete "$old" --repo "${{ github.repository }}" --cleanup-tag --yes; done
