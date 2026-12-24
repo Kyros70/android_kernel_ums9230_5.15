@@ -91,6 +91,21 @@ config EXTRA_FIRMWARE_DIR
 	  This option controls the directory in which the kernel build system
 	  looks for the firmware files listed in the EXTRA_FIRMWARE option.
 
+config FW_LOADER_BUILTIN_FALLBACK
+	bool "Use built-in firmware only when the filesystem copy cannot be read"
+	depends on EXTRA_FIRMWARE != ""
+	help
+	  By default, firmware listed in EXTRA_FIRMWARE is used in preference
+	  to files on the filesystem. With this option the kernel first tries
+	  the firmware search path (for example /vendor/firmware and
+	  /odm/firmware) and only uses the built-in copy when that read fails,
+	  for example with -EACCES when the SELinux policy does not grant
+	  system:firmware_load. A kernel shared by several devices can then
+	  ship a fallback without overriding device-specific files that can
+	  be read.
+
+	  If unsure, say N.
+
 config FW_LOADER_USER_HELPER
 	bool "Enable the firmware sysfs fallback mechanism"
 	select FW_LOADER_SYSFS

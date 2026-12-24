@@ -821,7 +821,8 @@ _request_firmware_prepare(struct firmware **firmware_p, const char *name,
 		return -ENOMEM;
 	}
 
-	if (firmware_request_builtin_buf(firmware, name, dbuf, size)) {
+	if (!IS_ENABLED(CONFIG_FW_LOADER_BUILTIN_FALLBACK) &&
+	    firmware_request_builtin_buf(firmware, name, dbuf, size)) {
 		dev_dbg(device, "using built-in %s\n", name);
 		return 0; /* assigned */
 	}
@@ -888,6 +889,39 @@ static void fw_log_firmware_info(const struct firmware *fw, const char *name,
 				 struct device *device)
 {}
 #endif
+
+/*
+ * With CONFIG_FW_LOADER_BUILTIN_FALLBACK the built-in copy is only used after
+ * the filesystem search has failed, e.g. with -EACCES when the SELinux policy
+ * does not grant system:firmware_load (checked since Linux 6.14). The data is
+ * copied into fw_priv so caching, batched waiters and release_firmware()
+ * behave exactly as for a file read from disk.
+ */
+static int fw_builtin_fallback(struct device *device, struct fw_priv *fw_priv)
+{
+	struct firmware bfw = {};
+
+	if (!IS_ENABLED(CONFIG_FW_LOADER_BUILTIN_FALLBACK))
+		return -ENOENT;
+	if (!firmware_request_builtin(&bfw, fw_priv->fw_name))
+		return -ENOENT;
+
+	if (fw_priv->data) {
+		/* request_firmware_into_buf(): the caller owns the buffer */
+		if (fw_priv->allocated_size < bfw.size)
+			return -EFBIG;
+	} else {
+		fw_priv->data = vmalloc(bfw.size);
+		if (!fw_priv->data)
+			return -ENOMEM;
+	}
+	memcpy(fw_priv->data, bfw.data, bfw.size);
+	fw_priv->size = bfw.size;
+	fw_state_done(fw_priv);
+	dev_info(device, "using built-in %s, filesystem copy unavailable\n",
+		 fw_priv->fw_name);
+	return 0;
+}
 
 /* called from request_firmware() and request_firmware_work_func() */
 static int
@@ -963,6 +997,9 @@ _request_firmware(const struct firmware **firmware_p, const char *name,
 #endif
 	if (ret == -ENOENT && nondirect)
 		ret = firmware_fallback_platform(fw->priv);
+
+	if (ret && nondirect && !fw_builtin_fallback(device, fw->priv))
+		ret = 0;
 
 	if (ret) {
 		if (!(opt_flags & FW_OPT_NO_WARN))
