@@ -397,6 +397,8 @@ for m in "${REQUIRED_EXT_MODULES[@]}"; do
   build_ext_mod "$m"
 done
 
+sed -i 's/pulsecore_thermflow_gpu_temp_mc/pulsecore_gpu_temp_mc/g' "$MODULES_DIR/kernel5.15/gpu/sprd/natt/platform/qogirl6/mali_kbase_config_qogirl6.c"
+
 # Build Mali GPU (kernel5.15/gpu/natt/mali) with qogirl6 platform Kbuild variables (Tier-2 900 MHz @ 850mV OC + safe 850 MHz fallback)
 echo "--- Building M2+M3 Mali GPU (kernel5.15/gpu/natt/mali) ---"
 MALI_DIR="$MODULES_DIR/kernel5.15/gpu/natt/mali"
