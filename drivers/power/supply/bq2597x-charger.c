@@ -1839,7 +1839,7 @@ static int bq2597x_charger_is_writeable(struct power_supply *psy,
 static int bq2597x_psy_register(struct bq2597x_charger_info *bq)
 {
 	bq->psy_cfg.drv_data = bq;
-	bq->psy_cfg.of_node = bq->dev->of_node;
+	bq->psy_cfg.fwnode = dev_fwnode(bq->dev);
 
 	if (bq->mode == BQ25970_ROLE_MASTER)
 		bq->psy_desc.name = "bq2597x-master";
@@ -2055,8 +2055,7 @@ static const struct of_device_id bq2597x_charger_match_table[] = {
 	{},
 };
 
-static int bq2597x_charger_probe(struct i2c_client *client,
-					const struct i2c_device_id *id)
+static int bq2597x_charger_probe(struct i2c_client *client)
 {
 	struct bq2597x_charger_info *bq;
 	const struct of_device_id *match;
@@ -2121,7 +2120,7 @@ static int bq2597x_charger_probe(struct i2c_client *client,
 		return ret;
 
 	if (gpio_is_valid(bq->int_pin)) {
-		ret = devm_gpio_request_one(bq->dev, bq->int_pin, GPIOF_DIR_IN, "bq2597x_int");
+		ret = devm_gpio_request_one(bq->dev, bq->int_pin, GPIOF_IN, "bq2597x_int");
 		if (ret) {
 			dev_err(bq->dev, "int request failed\n");
 			return ret;
@@ -2158,7 +2157,7 @@ static int bq2597x_charger_probe(struct i2c_client *client,
 	return 0;
 }
 
-static int bq2597x_charger_remove(struct i2c_client *client)
+static void bq2597x_charger_remove(struct i2c_client *client)
 {
 	struct bq2597x_charger_info *bq = i2c_get_clientdata(client);
 
@@ -2172,8 +2171,6 @@ static int bq2597x_charger_remove(struct i2c_client *client)
 	debugfs_remove_recursive(bq->debug_root);
 
 	sysfs_remove_group(&bq->dev->kobj, &bq2597x_attr_group);
-
-	return 0;
 }
 
 static void bq2597x_charger_shutdown(struct i2c_client *client)
