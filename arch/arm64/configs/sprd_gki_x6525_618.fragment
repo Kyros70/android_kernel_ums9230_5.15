@@ -413,9 +413,10 @@ CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
 CONFIG_FINGERPRINT_CHIPONE_FP=m
 CONFIG_NOMOUNT=y
 
-# Built-in X6525 firmware (touch, WCN/Wi-Fi/BT/FM/GNSS, regulatory, audio PA) as a
-# fallback only: /vendor and /odm are tried first, so X6528/X6528B/M5A keep their
-# own files whenever SELinux allows the read (6.14+ checks system:firmware_load).
-CONFIG_EXTRA_FIRMWARE="hdl_firmware_00.img hdl_firmware_01.img focaltech_ts_fw.bin novatek_ts_fw.bin wcnmodem.bin gnssmodem.bin wifi_board_config.ini bt_configure_pskey.ini bt_configure_rf.ini fm_board_config.ini regulatory.db regulatory.db.p7s fsmaudio_params.bin fsmaudio_params_fast.bin fsmaudio_params_voip.bin"
+# Per-board built-in firmware, used only as a fallback when /vendor or /odm can't be
+# read (6.14+ SELinux checks system:firmware_load). The kernel only looks under
+# firmware/<androidboot.hardware>/, so only X6525 gets these files. X6528/X6528B/M5A
+# are unaffected until their own stock files are added (firmware/X6528/, etc).
+CONFIG_EXTRA_FIRMWARE="X6525/hdl_firmware_00.img X6525/hdl_firmware_01.img X6525/focaltech_ts_fw.bin X6525/novatek_ts_fw.bin X6525/wcnmodem.bin X6525/gnssmodem.bin X6525/wifi_board_config.ini X6525/bt_configure_pskey.ini X6525/bt_configure_rf.ini X6525/fm_board_config.ini X6525/regulatory.db X6525/regulatory.db.p7s X6525/fsmaudio_params.bin X6525/fsmaudio_params_fast.bin X6525/fsmaudio_params_voip.bin"
 CONFIG_EXTRA_FIRMWARE_DIR="firmware"
 CONFIG_FW_LOADER_BUILTIN_FALLBACK=y
