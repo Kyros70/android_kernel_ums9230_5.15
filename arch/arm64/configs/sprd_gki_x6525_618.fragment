@@ -412,3 +412,10 @@ CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
 CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
 CONFIG_FINGERPRINT_CHIPONE_FP=m
 CONFIG_NOMOUNT=y
+
+# Built-in X6525 firmware (touch, WCN/Wi-Fi/BT/FM/GNSS, regulatory, audio PA) as a
+# fallback only: /vendor and /odm are tried first, so X6528/X6528B/M5A keep their
+# own files whenever SELinux allows the read (6.14+ checks system:firmware_load).
+CONFIG_EXTRA_FIRMWARE="hdl_firmware_00.img hdl_firmware_01.img focaltech_ts_fw.bin novatek_ts_fw.bin wcnmodem.bin gnssmodem.bin wifi_board_config.ini bt_configure_pskey.ini bt_configure_rf.ini fm_board_config.ini regulatory.db regulatory.db.p7s fsmaudio_params.bin fsmaudio_params_fast.bin fsmaudio_params_voip.bin"
+CONFIG_EXTRA_FIRMWARE_DIR="firmware"
+CONFIG_FW_LOADER_BUILTIN_FALLBACK=y
