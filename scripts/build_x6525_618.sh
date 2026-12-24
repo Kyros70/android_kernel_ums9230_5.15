@@ -376,6 +376,23 @@ elif "default parameters apply (x6525)" not in s2:
 PYEOF
 fi
 
+OCP8137_C="$MODULES_DIR/common/camera/flash/ocp8137/flash_ic_ocp8137_drv.c"
+if [ -f "$OCP8137_C" ]; then
+  python3 - "$OCP8137_C" <<'PYEOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r'devm_gpio_request\(dev,\s*gpio\[j\],\s*', 'devm_gpio_request_one(dev, gpio[j], GPIOF_OUT_INIT_LOW,\n\t\t\t\t\t\t', s)
+s = re.sub(r'(static int sprd_flash_ic_driver_probe\(struct i2c_client \*client),\s*const struct i2c_device_id \*id\)', r'\1)', s)
+if 'static void sprd_flash_ic_driver_remove' not in s:
+    a = s.index('static int sprd_flash_ic_driver_remove')
+    b = s.index('static struct i2c_driver sprd_flash_ic_driver')
+    body = s[a:b].replace('static int', 'static void', 1).replace('\n\treturn 0;\n', '')
+    s = s[:a] + body + s[b:]
+open(p, 'w').write(s)
+PYEOF
+fi
+
 for m in "${REQUIRED_EXT_MODULES[@]}"; do
   build_ext_mod "$m"
 done
