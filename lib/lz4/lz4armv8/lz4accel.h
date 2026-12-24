@@ -30,11 +30,13 @@ static inline ssize_t lz4_decompress_asm(
 {
 	int ret;
 
-	kernel_neon_begin();
+	struct user_fpsimd_state fpsimd_state;
+
+	kernel_neon_begin(&fpsimd_state);
 	ret = lz4_decompress_asm_fn[smp_processor_id()](dst_ptr, dst_begin,
 							dst_end, src_ptr,
 							src_end, dip);
-	kernel_neon_end();
+	kernel_neon_end(&fpsimd_state);
 	return (ssize_t)ret;
 }
 
