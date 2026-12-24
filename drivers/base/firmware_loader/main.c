@@ -891,6 +891,31 @@ static void fw_log_firmware_info(const struct firmware *fw, const char *name,
 #endif
 
 /*
+ * Built-in fallback firmware is stored as "<androidboot.hardware>/<name>", so a
+ * kernel shared by several boards never hands one board another board's files.
+ * Boards without a matching directory get no fallback at all.
+ */
+static char *fw_builtin_fallback_name(const char *name)
+{
+	static const char key[] = "androidboot.hardware=";
+	const char *p;
+	size_t len;
+
+	for (p = saved_command_line; p && (p = strstr(p, key)); p++)
+		if (p == saved_command_line || p[-1] == ' ')
+			break;
+	if (!p)
+		return NULL;
+
+	p += sizeof(key) - 1;
+	len = strcspn(p, " \t\n");
+	if (!len || len > 32 || strnchr(p, len, '/'))
+		return NULL;
+
+	return kasprintf(GFP_KERNEL, "%.*s/%s", (int)len, p, name);
+}
+
+/*
  * With CONFIG_FW_LOADER_BUILTIN_FALLBACK the built-in copy is only used after
  * the filesystem search has failed, e.g. with -EACCES when the SELinux policy
  * does not grant system:firmware_load (checked since Linux 6.14). The data is
@@ -900,10 +925,18 @@ static void fw_log_firmware_info(const struct firmware *fw, const char *name,
 static int fw_builtin_fallback(struct device *device, struct fw_priv *fw_priv)
 {
 	struct firmware bfw = {};
+	char *bname;
+	bool found;
 
 	if (!IS_ENABLED(CONFIG_FW_LOADER_BUILTIN_FALLBACK))
 		return -ENOENT;
-	if (!firmware_request_builtin(&bfw, fw_priv->fw_name))
+
+	bname = fw_builtin_fallback_name(fw_priv->fw_name);
+	if (!bname)
+		return -ENOENT;
+	found = firmware_request_builtin(&bfw, bname);
+	kfree(bname);
+	if (!found)
 		return -ENOENT;
 
 	if (fw_priv->data) {
@@ -918,7 +951,7 @@ static int fw_builtin_fallback(struct device *device, struct fw_priv *fw_priv)
 	memcpy(fw_priv->data, bfw.data, bfw.size);
 	fw_priv->size = bfw.size;
 	fw_state_done(fw_priv);
-	dev_info(device, "using built-in %s, filesystem copy unavailable\n",
+	dev_info(device, "using built-in fallback for %s, filesystem copy unavailable\n",
 		 fw_priv->fw_name);
 	return 0;
 }
