@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Seuj09/android_kernel_modules_and_devicetree_realme_ums9230
-          ref: x6525-6.18
+          ref: 9e5ca9c5e69cf2178d37352706e1f5af5d057527
           path: companion
           fetch-depth: 1
 
