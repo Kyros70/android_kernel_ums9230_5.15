@@ -949,7 +949,7 @@ m2_vd_required = (
     # GPU & Thermal
     "mali_kbase.ko", "sprd_thermal.ko", "sprd_thermal_ctl.ko",
     # Universal Fingerprint (Goodix + Silead + Microarray)
-    "goodix_fp.ko", "silead_fp.ko", "microarray_fp.ko",
+    "goodix_fp.ko", "silead_fp.ko", "microarray_fp.ko", "chipone_fp.ko",
     # In-Tree Sensorhub & IMS Bridge
     "sensorhub.ko", "ims_bridge.ko",
     # WCN / Wi-Fi / BT / FM / GNSS (cfg80211 + 7 external WCN mods)

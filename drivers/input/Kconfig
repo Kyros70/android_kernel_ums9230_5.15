@@ -198,7 +198,10 @@ source "drivers/input/serio/Kconfig"
 
 source "drivers/input/gameport/Kconfig"
 
+source "drivers/input/fingerprint/chipone_fp/Kconfig"
+
 endmenu
+
 
 endmenu
 
