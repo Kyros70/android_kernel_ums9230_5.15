@@ -170,8 +170,8 @@ static void pgpu_ddr_work_fn(struct work_struct *work)
 
 	mutex_lock(&pgpu_ddr_lock);
 	want = atomic_read(&pgpu_ddr_want_tier);
-	if (atomic_read(&pgpu_ddr_screen_on) && want < PGPU_DDR_HIGH)
-		want = PGPU_DDR_HIGH;
+	if (atomic_read(&pgpu_ddr_screen_on))
+		want = PGPU_DDR_TOP;
 	cur = atomic_read(&pgpu_ddr_cur_tier);
 
 	if (want == cur) {
