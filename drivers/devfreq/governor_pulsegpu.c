@@ -90,6 +90,20 @@ static bool pgpu_ddr_syms_ready;
 static void pgpu_ddr_work_fn(struct work_struct *work);
 static DECLARE_WORK(pgpu_ddr_work, pgpu_ddr_work_fn);
 
+static atomic_t pgpu_ddr_screen_on = ATOMIC_INIT(1);
+
+static int pgpu_ddr_screen_event(struct notifier_block *nb,
+				 unsigned long on, void *data)
+{
+	atomic_set(&pgpu_ddr_screen_on, on);
+	schedule_work(&pgpu_ddr_work);
+	return NOTIFY_OK;
+}
+
+static struct notifier_block pgpu_ddr_screen_nb = {
+	.notifier_call = pgpu_ddr_screen_event,
+};
+
 /* Optional live sysfs overrides (/sys/module/governor_pulsegpu/parameters/); 0 = follow profile. */
 static unsigned int upthreshold_override;
 static unsigned int downdiff_override;
@@ -121,6 +135,7 @@ void pulsecore_pulsegpu_register_ddr_ops(pulsecore_ddr_scene_fn req_fn,
 	pgpu_ddr_exit_fn = exit_fn;
 	pgpu_ddr_syms_ready = true;
 	mutex_unlock(&pgpu_ddr_lock);
+	schedule_work(&pgpu_ddr_work);
 
 	pr_info("BusPulse registered CFI-safe sprd_ddr_dvfs ops (1333/1600 MHz LPDDR4X pre-emption active)\n");
 }
@@ -129,6 +144,7 @@ EXPORT_SYMBOL_GPL(pulsecore_pulsegpu_register_ddr_ops);
 void pulsecore_pulsegpu_unregister_ddr_ops(void)
 {
 	atomic_set(&pgpu_ddr_want_tier, PGPU_DDR_AUTO);
+	atomic_set(&pgpu_ddr_screen_on, 0);
 	flush_work(&pgpu_ddr_work);
 
 	mutex_lock(&pgpu_ddr_lock);
@@ -154,6 +170,8 @@ static void pgpu_ddr_work_fn(struct work_struct *work)
 
 	mutex_lock(&pgpu_ddr_lock);
 	want = atomic_read(&pgpu_ddr_want_tier);
+	if (atomic_read(&pgpu_ddr_screen_on) && want < PGPU_DDR_HIGH)
+		want = PGPU_DDR_HIGH;
 	cur = atomic_read(&pgpu_ddr_cur_tier);
 
 	if (want == cur) {
@@ -684,6 +702,7 @@ static struct devfreq_governor devfreq_pulsegpu = {
 
 static int __init devfreq_pulsegpu_init(void)
 {
+	pulsecore_register_screen_notifier(&pgpu_ddr_screen_nb);
 	return devfreq_add_governor(&devfreq_pulsegpu);
 }
 subsys_initcall(devfreq_pulsegpu_init);
@@ -692,6 +711,7 @@ static void __exit devfreq_pulsegpu_exit(void)
 {
 	int ret;
 
+	pulsecore_unregister_screen_notifier(&pgpu_ddr_screen_nb);
 	pgpu_ddr_release_sync(true);
 	ret = devfreq_remove_governor(&devfreq_pulsegpu);
 
