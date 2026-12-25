@@ -138,8 +138,8 @@ scripts/config --file "$OUT_DIR/.config" \
   -e ANDROID_BINDERFS \
   -d ANDROID_BINDER_IPC_RUST \
   -e ASHMEM \
-  -d VIRTUALIZATION \
-  -d KVM \
+  -e VIRTUALIZATION \
+  -e KVM \
   -d MTK_GZVM \
   -d TRIM_UNUSED_KSYMS \
   -d MODULE_SIG_FORCE \
@@ -821,7 +821,6 @@ elif lto_mode == "full":
 for req_off in (
     "CONFIG_RUST",
     "CONFIG_ANDROID_BINDER_IPC_RUST",
-    "CONFIG_KVM",
     "CONFIG_MODULE_SIG_PROTECT",
     "CONFIG_SPRD_IMS_BRIDGE_TRANSIT",
     "CONFIG_UBSAN_TRAP",
