@@ -393,6 +393,152 @@ open(p, 'w').write(s)
 PYEOF
 fi
 
+AFM_C="$MODULES_DIR/common/camera/core/isp2.6/adpt/qogirl6/block/dcam_k_afm.c"
+python3 - "$AFM_C" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if 'dcam_k_afm_crop_size' not in s:
+    start = s.index('int dcam_k_cfg_afm(')
+    end = s.index('\n}\n', start) + 3
+    new = r'''static void dcam_afm_write_win(struct dcam_dev_param *p)
+{
+	struct isp_img_rect *win = &p->afm.win_parm.win;
+
+	DCAM_REG_WR(p->idx, ISP_AFM_WIN_RANGE0S,
+		(win->y & 0x1FFF) << 16 | (win->x & 0x1FFF));
+	DCAM_REG_WR(p->idx, ISP_AFM_WIN_RANGE0E,
+		(win->h & 0x7FF) << 16 | (win->w & 0x7FF));
+}
+
+static int dcam_k_afm_win(struct dcam_dev_param *p)
+{
+	dcam_afm_write_win(p);
+	return 0;
+}
+
+static int dcam_k_afm_win_num(struct dcam_dev_param *p)
+{
+	struct isp_img_size *num = &p->afm.win_parm.win_num;
+
+	DCAM_REG_WR(p->idx, ISP_AFM_WIN_RANGE1S,
+		(num->height & 0xF) << 16 | (num->width & 0x1F));
+	return 0;
+}
+
+static int dcam_k_afm_crop_eb(struct dcam_dev_param *p)
+{
+	DCAM_REG_MWR(p->idx, ISP_AFM_PARAMETERS, BIT_1,
+		p->afm.win_parm.crop_eb << 1);
+	return 0;
+}
+
+static int dcam_k_afm_crop_size(struct dcam_dev_param *p)
+{
+	struct isp_img_rect crop = p->afm.win_parm.crop_size;
+
+	DCAM_REG_WR(p->idx, ISP_AFM_CROP_START,
+		(crop.y & 0x1FFF) << 16 | (crop.x & 0x1FFF));
+	DCAM_REG_WR(p->idx, ISP_AFM_CROP_SIZE,
+		(crop.h & 0x1FFF) << 16 | (crop.w & 0x1FFF));
+	return dcam_afm_lbuf_share_mode(p->idx, crop.w);
+}
+
+static int dcam_k_afm_done_tilenum(struct dcam_dev_param *p)
+{
+	struct isp_img_size num = p->afm.win_parm.done_tile_num;
+
+	DCAM_REG_MWR(p->idx, ISP_AFM_PARAMETERS, 0x1FF00,
+		(num.width & 0x1F) << 12 | (num.height & 0x0F) << 8);
+	return 0;
+}
+
+int dcam_k_cfg_afm(struct isp_io_param *param, struct dcam_dev_param *p)
+{
+	int ret = 0;
+	void *pcpy;
+	int size;
+	FUNC_DCAM_PARAM sub_func = NULL;
+
+	switch (param->property) {
+	case 0:
+		pcpy = &p->afm.bypass;
+		size = sizeof(p->afm.bypass);
+		sub_func = dcam_k_afm_bypass;
+		break;
+	case 1:
+		pcpy = &p->afm.af_param;
+		size = sizeof(p->afm.af_param);
+		sub_func = dcam_k_afm_block;
+		break;
+	case 2:
+		pcpy = &p->afm.win_parm.win;
+		size = sizeof(p->afm.win_parm.win);
+		sub_func = dcam_k_afm_win;
+		break;
+	case 3:
+		pcpy = &p->afm.win_parm.win_num;
+		size = sizeof(p->afm.win_parm.win_num);
+		sub_func = dcam_k_afm_win_num;
+		break;
+	case 4:
+		pcpy = &p->afm.mode;
+		size = sizeof(p->afm.mode);
+		sub_func = dcam_k_afm_mode;
+		break;
+	case 5:
+		pcpy = &p->afm.skip_num;
+		size = sizeof(p->afm.skip_num);
+		sub_func = dcam_k_afm_skipnum;
+		break;
+	case 6:
+		pcpy = &p->afm.win_parm.crop_eb;
+		size = sizeof(p->afm.win_parm.crop_eb);
+		sub_func = dcam_k_afm_crop_eb;
+		break;
+	case 7:
+		pcpy = &p->afm.win_parm.crop_size;
+		size = sizeof(p->afm.win_parm.crop_size);
+		sub_func = dcam_k_afm_crop_size;
+		break;
+	case 8:
+		pcpy = &p->afm.win_parm.done_tile_num;
+		size = sizeof(p->afm.win_parm.done_tile_num);
+		sub_func = dcam_k_afm_done_tilenum;
+		break;
+	default:
+		pr_err("fail to support property %d\n", param->property);
+		return -EINVAL;
+	}
+
+	if (p->offline == 0) {
+		ret = copy_from_user(pcpy, param->property_param, size);
+		if (ret) {
+			pr_err("fail to copy from user ret=0x%x\n",
+				(unsigned int)ret);
+			return -EPERM;
+		}
+		if (p->idx == DCAM_HW_CONTEXT_MAX)
+			return 0;
+		ret = sub_func(p);
+	} else {
+		mutex_lock(&p->param_lock);
+		ret = copy_from_user(pcpy, param->property_param, size);
+		mutex_unlock(&p->param_lock);
+		if (ret) {
+			pr_err("fail to copy from user ret=0x%x\n",
+				(unsigned int)ret);
+			return -EPERM;
+		}
+	}
+
+	return ret;
+}
+'''
+    s = s[:start] + new + s[end:]
+    open(p, 'w').write(s)
+PYEOF
+
 for m in "${REQUIRED_EXT_MODULES[@]}"; do
   build_ext_mod "$m"
 done
