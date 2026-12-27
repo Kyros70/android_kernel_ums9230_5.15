@@ -499,8 +499,10 @@ DTB_SRC="\$AKHOME/x6525_dtb.img";
 cp -f "\$DTB_SRC" dtb || abort "Failed replacing vendor_boot DTB!";
 
 if [ -f header ]; then
-  for flag in nokaslr kpti=0 arm64.nomte arm64.nobti arm64.nopauth panic=5 oops=panic deferred_probe_timeout=0 firmware_class.path=/odm/firmware,/vendor/firmware; do
-    if ! grep -q "cmdline=.*\${flag}" header; then
+  # Strip stale oops=panic / panic_on_oops / panic_on_warn / panic=5 left by prior flashes
+  sed -i -E 's/(^|[[:space:]])oops=panic([[:space:]]|$)/ /g; s/(^|[[:space:]])panic_on_oops=[^[:space:]]*([[:space:]]|$)/ /g; s/(^|[[:space:]])panic_on_warn=[^[:space:]]*([[:space:]]|$)/ /g; s/(^|[[:space:]])panic=5([[:space:]]|$)/ /g; s/[[:space:]]+/ /g; s/^cmdline= /cmdline=/; s/[[:space:]]+$//' header;
+  for flag in nokaslr kpti=0 arm64.nomte arm64.nobti arm64.nopauth panic=10 deferred_probe_timeout=0 firmware_class.path=/odm/firmware,/vendor/firmware; do
+    if ! grep -qE "^cmdline=.*(^|[[:space:]])\${flag}([[:space:]]|$)" header; then
       sed -i "s|^cmdline=\(.*\)|cmdline=\1 \${flag}|" header;
     fi;
   done;

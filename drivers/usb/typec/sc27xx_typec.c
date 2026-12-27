@@ -1452,26 +1452,25 @@ static int sc27xx_typec_get_vbus_notify(struct notifier_block *nb,
 
 static void sc27xx_typec_handle_vbus(struct sc27xx_typec *sc)
 {
-	u32 timeout = 25;
+	u32 timeout = 35;
 
 	dev_info(sc->dev, "%s event %d", __func__, sc->vbus_connect_value);
 	if (sc->vbus_connect_value) {
 		__pm_stay_awake(sc->wake_lock);
 		do {
-			/* typec has attach,not vbusonly, notify charging when analog headphone
-			 *  have vbus connection
-			 */
-			if (sc->partner_connected && sc->pre_state != SC27XX_AUDIO_CABLE) {
-				dev_info(sc->dev, "typec connect, not vbusonly\n");
-				goto out;
-			}
 			msleep(20);
 			if (!sc->vbus_connect_value) {
-				dev_info(sc->dev, "vbusonly plug out during 500ms\n");
+				dev_info(sc->dev, "vbusonly plug out during 700ms\n");
 				goto out;
 			}
-
 		} while (--timeout > 0);
+		/* Check partner state after debounce so a transient CC dropout
+		 * while VBUS remains present still falls back to vbusonly charging.
+		 */
+		if (sc->partner_connected && sc->pre_state != SC27XX_AUDIO_CABLE) {
+			dev_info(sc->dev, "typec connect, not vbusonly\n");
+			goto out;
+		}
 		/* vbus attach and 500ms no typec attch,
 		 * attach cable recognize vbusonly cable.
 		 */
