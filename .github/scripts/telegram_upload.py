@@ -88,7 +88,7 @@ specs = [
     ("Kernel", kernel_release),
     ("PulseCore", pulsecore),
     ("Root", "SukiSU Nova"),
-    ("Features", "Performance mode, Droidspaces"),
+    ("Features", "NoMount, Performance mode, Droidspaces"),
     ("Toolchain", f"Clang, {lto} LTO"),
 ]
 if mods_total:
